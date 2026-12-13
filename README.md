@@ -57,6 +57,36 @@ The model writes one hidden line (`NEED: <field>`, which field it will ask about
 
 ConversationRelay sends an `interrupt` message with `utteranceUntilInterrupt` when the caller talks over the agent. RepairLine trims the stored agent turn to what was actually heard, so the next model turn sees the real conversation.
 
+### Call handling settings
+
+All values below come from the `<ConversationRelay>` reference (https://www.twilio.com/docs/voice/twiml/connect/conversationrelay) and the best practices page (https://www.twilio.com/docs/voice/conversationrelay/best-practices). They are starting values, to be tuned after real calls.
+
+| Attribute | Value | Why |
+| --- | --- | --- |
+| `speechTimeout` | `800` | wait 0.8 s after speech ends so one sentence with a pause is not split into two turns (allowed 600 to 5000) |
+| `ignoreBackchannel` | `true` | "yeah", "uh-huh", "okay" do not cut the agent off |
+| `echoPromptFiltering` | `true` | the agent's own voice leaking into the caller's microphone is not treated as caller speech |
+| `interruptSensitivity` | `medium` | fewer false barge-ins on noisy lines (default is `high`) |
+| `applicationReconnect` | `true` | if the WebSocket drops, Twilio keeps the call, reconnects and replays buffered events |
+| `welcomeGreetingInterruptible` | `none` | the caller always hears the page code |
+| `dtmfDetection` | `true` | `#` finishes the request right away |
+
+### Reconnects and silence
+
+- **Reconnect.** All call state lives in a Durable Object keyed by the page code in the WebSocket URL. When Twilio reconnects and sends `setup` with `connectionType: "reconnect"`, the new socket attaches to the same object and the conversation continues where it stopped. `test/fake_call.mjs ... reconnect` drops the socket mid-call and checks this.
+- **Silence.** ConversationRelay sends nothing while the caller is silent, so RepairLine runs its own timer after each reply (7 s plus an estimate of the reply's speaking time). First it asks "Are you still there?", the second time it saves what it has, repeats the page code and ends the call.
+
+### Not asking twice
+
+Three layers keep the agent from asking for something it already heard:
+1. Plain rules fill obvious details from the caller's words before the model runs (room names like "upstairs bathroom", times like "since last weekend" or "two days ago", and the first description as the problem).
+2. The prompt lists which fields are still empty.
+3. The model names the field it will ask about (`NEED:`) before it speaks. If that field is already filled, the Worker stops the stream before any word is spoken and asks the model again with an explicit "do not ask about these" note.
+
+### Twilio signature check
+
+If the Worker has a `TWILIO_AUTH_TOKEN` secret, `/voice` and the `/ws` handshake require a valid `X-Twilio-Signature` (HMAC-SHA1 of the URL plus sorted POST parameters, compared in constant time). The WebSocket URL is checked in both its `wss://` and `https://` form. Tested with a temporary test token: unsigned and wrongly signed webhooks got 403, a correctly signed call went through end to end.
+
 ### Cost guard
 
 Workers AI includes 10,000 neurons per day for free (https://developers.cloudflare.com/workers-ai/platform/pricing/). The Budget Durable Object adds up usage from the token counts and stops calling the model at 8,000 neurons per day. After that, RepairLine switches to a scripted interview with the same five questions, so the line keeps working at no cost.

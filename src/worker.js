@@ -14,6 +14,7 @@ const NEURONS_PER_M_IN = 26668;
 const NEURONS_PER_M_OUT = 204805;
 const TICKET_TTL_MS = 24 * 60 * 60 * 1000;
 const MAX_USER_TURNS = 7;
+const SILENCE_MS = 7000;
 
 const FIELDS = ['problem', 'location', 'started', 'impact', 'access'];
 const FIELD_QUESTIONS = {
@@ -89,7 +90,7 @@ async function handleVoice(request, env, url) {
   const twiml = `<?xml version="1.0" encoding="UTF-8"?>
 <Response>
   <Connect>
-    <ConversationRelay url="${escXml(wss)}" welcomeGreeting="${escXml(greeting)}" welcomeGreetingInterruptible="none" language="en-US" interruptible="any" dtmfDetection="true" hints="leak,faucet,mold,heater,radiator,landlord,outlet,ceiling,toilet,dishwasher">
+    <ConversationRelay url="${escXml(wss)}" welcomeGreeting="${escXml(greeting)}" welcomeGreetingInterruptible="none" language="en-US" interruptible="any" interruptSensitivity="medium" ignoreBackchannel="true" echoPromptFiltering="true" speechTimeout="800" applicationReconnect="true" dtmfDetection="true" hints="leak,faucet,mold,heater,radiator,landlord,outlet,ceiling,toilet,dishwasher">
       <Parameter name="code" value="${code}"/>
     </ConversationRelay>
   </Connect>
@@ -140,7 +141,11 @@ export class Call {
       server.accept();
       this.ws = server;
       server.addEventListener('message', (ev) => this.onMessage(ev.data).catch((e) => this.log('error', String(e))));
-      server.addEventListener('close', () => { this.ws = null; if (this.t) { this.t.live = false; this.save(); } });
+      server.addEventListener('close', (ev) => {
+        if (this.ws !== server) return; // an old socket closing after a reconnect
+        this.ws = null; this.clearSilence();
+        if (this.t) { this.t.live = false; this.log('ws-close', `socket closed (code ${ev.code})`); this.save(); }
+      });
       return new Response(null, { status: 101, webSocket: client });
     }
     return new Response('not found', { status: 404 });
@@ -158,7 +163,40 @@ export class Call {
   }
 
   send(obj) {
+    if (obj.type === 'text') { this.cycle = (this.cycle || '') + obj.token; if (obj.last) { this.armSilence(this.cycle); this.cycle = ''; } }
     if (this.ws) { try { this.ws.send(JSON.stringify(obj)); } catch (e) {} }
+  }
+
+  // ConversationRelay sends nothing while the caller is silent, so we run our own timer
+  // (Twilio best practices, "Handling caller silence"). It starts when we finish a reply,
+  // padded by a rough estimate of how long the reply takes to speak.
+  armSilence(spokenText) {
+    this.clearSilence();
+    if (!this.t || this.t.ending) return;
+    const words = (spokenText || '').split(/\s+/).filter(Boolean).length;
+    const ms = SILENCE_MS + words * 380;
+    this.silenceTimer = setTimeout(() => this.onSilence().catch(() => {}), ms);
+  }
+  clearSilence() {
+    if (this.silenceTimer) clearTimeout(this.silenceTimer);
+    this.silenceTimer = null;
+  }
+  async onSilence() {
+    const t = this.t;
+    if (!t || !this.ws || t.ending || this.busy) return;
+    t.silenceCount = (t.silenceCount || 0) + 1;
+    if (t.silenceCount === 1) {
+      this.log('silence', 'no speech, checking in');
+      this.say('Are you still there? Take your time.');
+    } else {
+      this.log('silence', 'still no speech, saving and ending');
+      if (t.fields.problem) this.buildLetter();
+      t.ending = true;
+      this.say(`I will save what we have. Your page code is ${t.code.split('').join(', ')}. Goodbye.`);
+      this.clearSilence();
+      setTimeout(() => this.send({ type: 'end', handoffData: JSON.stringify({ reason: 'caller silent' }) }), 8000);
+    }
+    await this.save();
   }
 
   say(text, opts = {}) {
@@ -173,11 +211,22 @@ export class Call {
     let msg;
     try { msg = JSON.parse(raw); } catch { return; }
     const t = this.t;
+    if (['prompt', 'interrupt', 'dtmf'].includes(msg.type)) { this.clearSilence(); t.silenceCount = 0; }
     if (msg.type === 'setup') {
       t.live = true;
+      if (msg.connectionType === 'reconnect') {
+        // applicationReconnect: same call, new socket. State lives in this Durable Object
+        // (keyed by the page code in the URL), so the conversation simply continues.
+        t.reconnects = (t.reconnects || 0) + 1;
+        this.log('reconnect', `socket reconnected (attempt ${msg.reconnectAttempt || '?'}), conversation kept`);
+        await this.save();
+        return;
+      }
+      if (t.callStarted) { this.log('setup', 'duplicate setup ignored'); await this.save(); return; }
       t.callStarted = Date.now();
       t.callSidTail = (msg.callSid || '').slice(-4); // never store caller phone numbers
       t.transcript.push({ role: 'agent', text: t.greeting, at: Date.now() });
+      this.armSilence(t.greeting);
       this.log('setup', 'call connected');
       await this.save();
       return;
@@ -229,10 +278,16 @@ export class Call {
     }
 
     if (t.ending) return;
+    prefill(t, userText);
     const started = Date.now();
     let out = null;
     if (await this.budgetOk()) {
       out = await this.llm();
+      if (out && out.guarded) {
+        const known = FIELDS.filter((f) => t.fields[f]).join(', ');
+        out = await this.llm(`\nIMPORTANT: these fields are already filled, do NOT ask about them again: ${known}. Ask about a different empty field, or set done if none is left.`);
+        if (out && out.guarded) { const nx = FIELDS.find((f) => !t.fields[f]); out = { say: 'Got it. ' + (FIELD_QUESTIONS[nx] || 'Anything else I should add?'), fields: {}, done: !nx }; }
+      }
     } else {
       this.log('budget', 'daily AI budget reached, scripted mode');
     }
@@ -298,12 +353,13 @@ export class Call {
   // Streams the model reply. Format: spoken line first, then "@@" and a JSON object.
   // Spoken text is forwarded to Twilio as soon as it arrives (low latency); the
   // final fragment is held back so the caller of llm() can close the talk cycle.
-  async llm() {
+  async llm(extraNote = '') {
     const marker = (txt) => { const m = txt.match(/\n\s*@{1,2}|@@|\n\s*\{/); return m ? m.index : -1; };
     const t = this.t;
     const convo = t.transcript.slice(-14).map((x) => ({ role: x.role === 'agent' ? 'assistant' : 'user', content: x.text }));
-    const sys = systemPrompt(t);
-    let full = '', sent = 0, pending = '', firstAt = 0, usage = null;
+    const sys = systemPrompt(t) + extraNote;
+    const knownBefore = new Set(FIELDS.filter((f) => t.fields[f]));
+    let full = '', guarded = null, sent = 0, pending = '', firstAt = 0, usage = null;
     const t0 = Date.now();
     try {
       const stream = await this.env.AI.run(MODEL, {
@@ -346,10 +402,22 @@ export class Call {
           try {
             const j = JSON.parse(d);
             if (j.usage) usage = j.usage;
-            if (typeof j.response === 'string') { full += j.response; flushSay(false); }
+            if (typeof j.response === 'string') {
+              full += j.response;
+              // Re-ask guard: the model names the field it will ask about before it speaks.
+              // If that field is already filled, stop before a single word is spoken.
+              const nm = !sent && full.match(/^\s*NEED:\s*([a-z]+)[^\n]*\n/i);
+              if (nm && !t.done && knownBefore.has(nm[1].toLowerCase())) { guarded = nm[1].toLowerCase(); break; }
+              flushSay(false);
+            }
           } catch {}
         }
-        if (done) break;
+        if (done || guarded) break;
+      }
+      if (guarded) {
+        try { reader.cancel(); } catch {}
+        this.log('reask-guard', `model wanted to ask about "${guarded}" again, retrying`);
+        return { guarded };
       }
       flushSay(true);
       const neurons = ((usage?.prompt_tokens || (sys.length + JSON.stringify(convo).length) / 4) * NEURONS_PER_M_IN + (usage?.completion_tokens || full.length / 4) * NEURONS_PER_M_OUT) / 1e6;
@@ -432,12 +500,26 @@ function publicView(t) {
   };
 }
 
+// Deterministic pre-fill from the caller's own words, before the model runs. The model
+// then sees these fields as filled and does not ask for them again.
+const ROOM_RE = /\b((?:upstairs |downstairs |master |guest |second |main |front |back )?(?:kitchen|bathroom|bedroom|living room|dining room|basement|garage|hallway|laundry room|attic|balcony|porch|closet|stairwell|patio|yard)|(?:front|back) door)\b/i;
+const WHEN_RE = /\b(since (?:last |this )?[a-z0-9]+(?: (?:morning|night|week|weekend|month))?|(?:last|this past) (?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|week|weekend|night|month)|(?:about |around |like )?(?:a|one|two|three|four|five|six|a few|several|\d+) (?:days?|weeks?|months?) ago|yesterday|this morning|last night|for (?:about |around )?(?:a|one|two|three|a few|several|\d+) (?:days?|weeks?|months?))\b/i;
+function prefill(t, text) {
+  if (t.done) return;
+  // The first thing a caller says is almost always the problem; the model may rewrite it later.
+  if (!t.fields.problem && text.split(/\s+/).length >= 5) t.fields.problem = text.replace(/^(?:(?:hi|hey|hello|so|um|uh|okay|well)\b[,. ]*)+/i, '').trim();
+  if (!t.fields.location) { const m = text.match(ROOM_RE); if (m) { t.fields.location = m[1].toLowerCase(); t.prefilled = (t.prefilled || 0) + 1; } }
+  if (!t.fields.started) { const m = text.match(WHEN_RE); if (m) { t.fields.started = m[1]; t.prefilled = (t.prefilled || 0) + 1; } }
+}
+
 function systemPrompt(t) {
   const known = FIELDS.map((f) => `${f}: ${t.fields[f] ? JSON.stringify(t.fields[f]) : 'UNKNOWN'}`).join('\n');
   return `You are RepairLine, a friendly phone agent. A tenant called to describe a home repair problem. While you talk, you fill in a written repair request for their landlord.
 
 Fields so far:
 ${known}
+
+Still empty: ${FIELDS.filter((f) => !t.fields[f]).join(', ') || 'none'}. Only these may be asked about, and only if the caller's latest message did not just answer it.
 
 Field meanings: problem = what is broken, in the caller's words, one sentence. location = room or part of the home (often already in the problem: "kitchen sink" means kitchen, "bathroom ceiling" means bathroom). started = when it started (keep the caller's words, e.g. "since Monday"). impact = how it affects daily life, health or safety. access = days and times a repair person can come in.
 
@@ -482,14 +564,27 @@ function clean(s) {
   return s.replace(/[*#_`~]/g, '').replace(/\s+/g, ' ').trim().slice(0, 400);
 }
 
+// Twilio signs the exact URL it requested (for the WebSocket handshake: the wss:// url from TwiML).
+// Inside the Worker a WebSocket request URL shows up as https://, so both forms are checked.
 async function validTwilioSignature(token, url, params, sig) {
   if (!sig) return false;
+  const forms = new Set([url, url.replace(/^https:/, 'wss:'), url.replace(/^wss:/, 'https:')]);
+  for (const u of forms) if (await sigMatches(token, u, params, sig)) return true;
+  return false;
+}
+async function sigMatches(token, url, params, sig) {
   let data = url;
   for (const k of Object.keys(params).sort()) data += k + params[k];
   const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(token), { name: 'HMAC', hash: 'SHA-1' }, false, ['sign']);
   const mac = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(data));
   const b64 = btoa(String.fromCharCode(...new Uint8Array(mac)));
-  return b64 === sig;
+  return timingSafeEqual(b64, sig);
+}
+function timingSafeEqual(a, b) {
+  if (a.length !== b.length) return false;
+  let d = 0;
+  for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return d === 0;
 }
 
 function escXml(s) {
