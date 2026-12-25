@@ -269,7 +269,7 @@ export class Call extends Phone {
       const before = notes.problem?.replace(/[.\s]+$/, ''); // "Roaches in the kitchen, it's disgusting"
       if (asked === 'impact' && out.notes.impact && before && out.notes.problem?.startsWith(before) && grounded(out.notes.problem.slice(before.length), out.notes.impact, 0)) delete out.notes.problem;
       if (this.loud && !notes.access && out.notes.access && !hasTime(out.notes.access)) delete out.notes.access;
-      for (const f of keys) if (out.notes[f]) out.notes[f] = clock(out.notes[f]);
+      for (const f of keys) if (out.notes[f]) out.notes[f] = clock(out.notes[f]).replace(/(?<![ap]\.m)([.!?] )(\p{Ll})/gu, (_, end, x) => end + x.toUpperCase());
       for (const f of ['location', 'started', 'access']) if (out.notes[f]) out.notes[f] = out.notes[f].replace(/[.\s]+$/, '');
       for (const f of ['location', 'started']) if (out.notes[f]) out.notes[f] = out.notes[f].replace(/,? (?:not|no) [^,]+$/i, ''); // "Wednesday, not Thursday"
       if (out.notes.started) out.notes.started = whenOnly(out.notes.started, notes.started);
@@ -286,6 +286,7 @@ export class Call extends Phone {
         out.notes.impact ||= guess.impact;
         if (!out.notes.problem || !grounded(out.notes.problem, guess.problem, 0)) out.notes.problem = guess.problem; // and not in both places
       }
+      if (guess.impact && keys.includes('impact') && !['problem', 'impact'].includes(asked) && !text.includes('?') && !keys.some((f) => out.notes[f] && out.notes[f] !== notes[f])) Object.assign(out, { intent: 'answer' }).notes.impact = guess.impact;
       if (asked === 'problem' && rooms(text)) out.notes.location = rooms(text); // three broken things in three rooms
       const mixUp = kind === 'first' && wrongRoom(text, notes), what = out.notes.problem || notes.problem;
       if (mixUp) { out.notes.location = mixUp.right; if (what) out.notes.problem = putRight(what, mixUp) || what; }
@@ -388,7 +389,7 @@ export class Call extends Phone {
       const said = await work.readBack(t.notes);
       if (this.inbox.length) return;
       // This is where a wrong word does the most harm, so the model's version is checked first.
-      const good = faithful(said, t.notes);
+      const good = faithful(said, t.notes, keysOf(t.kind));
       if (said && !good) this.log('refused', said);
       summary = `${L.readBack} ${good || readOut(L, t.notes, keysOf(t.kind))}`;
     }

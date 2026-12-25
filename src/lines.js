@@ -414,6 +414,8 @@ export function rules(text, asked, notes) {
   if (asked === 'now') return { now: own };
   if (!notes.problem && words >= 3) Object.assign(out, oneBreath(own));
   if (['location', 'impact'].includes(asked) && !notes.access && visitTime(own)) return { access: visitTime(own) }; // "Weekends", to another question
+  // "We have to eat out every day", when we had already asked about something else.
+  if (asked && !['problem', 'impact'].includes(asked) && OF_US.test(own) && !NOT_US.test(own) && !hasTime(own) && !(THING.test(own) && FAULT.test(own))) return { impact: notes.impact ? `${notes.impact.replace(/[.\s]+$/, '')}. ${own}` : own };
   if (!notes.location) { const r = rooms(text) || room(text) || text.match(ALL_OF_IT)?.[1].toLowerCase(); if (r) out.location = r; }
   if (!notes.started) { const it = notTold(text), when = (it.match(WHEN) || it.match(WHEN_ES))?.[1] || (asked === 'problem' && newStart(it)); if (when) out.started = when; }
   // "Sink." Which room? "Leaking."

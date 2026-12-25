@@ -143,7 +143,7 @@ export function checked(text, source, notes = {}, lang = 'en', startedOn = null,
   // The other way around: a note the model left out goes in the way it was said.
   const told = known(kept.join(' '));
   for (const k in say) if (k !== 'started' && notes[k] && share(notes[k], told) < 0.5) kept.push(say[k](notes[k]));
-  return kept.join(' ');
+  return kept.join(' ').replace(/ now, and now\b/g, ', and now');
 }
 
 // "Nobody came. He texted me" is not "you texted me and then nobody came". What came first stays first.
@@ -179,12 +179,17 @@ function onlyNew(text, source) {
 }
 
 // Checks a spoken summary of the notes. Sentences about a note we do not have are dropped, and a
-// summary with a day, a number or too many words of its own is refused. In English
-// "we are cold" becomes "you are cold", in Spanish a summary that says "we" is refused.
+// summary with a day, a number or too many words of its own is refused. So is one that leaves
+// something out: nobody can correct what they did not hear. In English "we are cold" becomes "you
+// are cold", in Spanish a summary that says "we" is refused.
 const SELF = whole("i|i'm|i've|we|we're|we've|my|our|yo|tengo|tenemos|puedo|podemos|estoy|estamos|mis?|nuestr[oa]s?|nos");
-export function faithful(text, notes) {
+function leavesOut(summary, notes, keys) {
+  const heard = known(summary);
+  return keys.some((k) => notes[k] && (['happened', 'now'].includes(k) ? notes[k].split(/(?<=[.!?])\s+/).some((x) => share(x, heard) < 0.5) : ['problem', 'impact', 'before'].includes(k) && share(notes[k], heard) < 0.34));
+}
+export function faithful(text, notes, keys = []) {
   const s = toYou(calm(text || '', facts(notes))).split(/(?<=[.!?])\s+/).filter((x) => notes.access || !/\b(can|could) (still )?come\b|\bpueden? (ir|venir|pasar)\b/i.test(x)).join(' ');
-  return s && !SELF.test(s) && !invented(s, facts(notes)) && grounded(s, facts(notes), 0.5) ? s : null;
+  return s && !SELF.test(s) && !invented(s, facts(notes)) && grounded(s, facts(notes), 0.5) && !leavesOut(s, notes, keys) ? s : null;
 }
 
 // ---- the letter ---------------------------------------------------------------------------

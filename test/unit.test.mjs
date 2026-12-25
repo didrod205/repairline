@@ -212,6 +212,8 @@ test('everything in one breath, without a model', () => {
   for (const text of ["The sink is leaking and I can't tell where it comes from.", "My heater is broken and I can't reach my landlord.", "The heater is broken, my wife says it's the pump.", "The heat is broken, I'm in apartment 4B."]) assert.equal(at(text).impact, undefined, text);
   assert.equal(at('The dishwasher broke last Tuesday and I called him yesterday.').started, 'last Tuesday');
   assert.deepEqual(at('Weekends.', 'impact', { problem: 'x' }), { access: 'Weekends' });
+  assert.deepEqual(at('Tenemos que comprar comida afuera.', 'access', { problem: 'x', impact: 'no puedo cocinar.' }), { impact: 'no puedo cocinar. Tenemos que comprar comida afuera.' });
+  assert.deepEqual(at("We're home any day after five.", 'access', { problem: 'x' }), { access: "We're home any day after five." });
   assert.deepEqual(at('Mornings are cold.', 'impact', { problem: 'x' }), { impact: 'Mornings are cold.' });
 });
 
@@ -308,6 +310,9 @@ test('the letter keeps only what the caller said', () => {
   assert.ok(T.faithful('Your stove does not turn on. You have to buy food outside.', { problem: 'the stove does not turn on', impact: 'we have to buy food outside' }));
   assert.equal(T.faithful("Nobody came. Still no heat, and now we're all sleeping in one room.", { happened: 'nobody came', now: "Still no heat. And now we're all sleeping in one room." }), "Nobody came. Still no heat, and now you're all sleeping in one room.");
   assert.equal(T.faithful('Your sink has been leaking since Friday.', { problem: 'sink is leaking', started: 'last Thursday' }), null);
+  const since = { happened: 'nobody came. He texted me that he got the letter and then nothing.', now: "Still no heat. And now we're all sleeping in one room." }, end = "There's still no heat, and you're all sleeping in one room.";
+  assert.equal(T.faithful(`He texted he got the letter and then nothing. ${end}`, since, ['happened', 'now']), null); // nobody came?
+  assert.ok(T.faithful(`Nobody came. He texted that he got the letter, and then nothing. ${end}`, since, ['happened', 'now']));
 });
 
 test('a note without a verb becomes a sentence in the letter', () => {
