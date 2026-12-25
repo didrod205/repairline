@@ -189,6 +189,19 @@ test('one sentence can answer two questions', () => {
   assert.equal(L.detail('It started Thursday, and it gets worse when we run the dishwasher.'), 'it gets worse when we run the dishwasher');
 });
 
+test('everything in one breath, without a model', () => {
+  const at = (text, asked = 'problem', notes = {}) => L.rules(text, asked, notes);
+  assert.deepEqual(at('My bathroom ceiling has been dripping since Sunday, we have to put a bucket under it every night. Any weekday after 3 pm is fine for a visit.'), {
+    problem: 'My bathroom ceiling has been dripping since Sunday', impact: 'we have to put a bucket under it every night.', access: 'Any weekday after 3 pm', location: 'bathroom', started: 'since Sunday' });
+  assert.deepEqual(at("The toilet upstairs keeps running, it's been like that for a week, and I can't sleep because of the noise."), { problem: 'The toilet upstairs keeps running', impact: "I can't sleep because of the noise.", location: 'bathroom', started: 'for a week' });
+  assert.deepEqual(at('No hay agua caliente en toda la casa desde ayer, y mis hijos no se pueden bañar.'), { problem: 'No hay agua caliente en toda la casa desde ayer', impact: 'mis hijos no se pueden bañar.', location: 'toda la casa', started: 'desde ayer' });
+  assert.equal(at("My name is John, I'm calling about my heater.").impact, undefined); // nothing is known to be broken yet
+  assert.equal(at("The heat is out and mornings are freezing.").access, undefined);
+  assert.equal(at('The dishwasher broke last Tuesday and I called him yesterday.').started, 'last Tuesday');
+  assert.deepEqual(at('Weekends.', 'impact', { problem: 'x' }), { access: 'Weekends' });
+  assert.deepEqual(at('Mornings are cold.', 'impact', { problem: 'x' }), { impact: 'Mornings are cold.' });
+});
+
 test('a note has to be in the words of the caller', () => {
   const said = "The pipe under my kitchen sink is leaking, there's water on the cabinet floor";
   assert.ok(L.grounded('Pipe under the kitchen sink is leaking', said));

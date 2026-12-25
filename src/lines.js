@@ -378,14 +378,37 @@ export function putRight(note, { right, wrong }) {
     .replace(new RegExp(`(?<!\\p{L})(del|de la|el|la) (?=${right})`, 'giu'), (_, a) => (a.length > 2 ? (la ? 'de la ' : 'del ') : la ? 'la ' : 'el '))).join(' ');
 }
 
+// Everything in one breath: "The ceiling drips, we keep a bucket under it. Any weekday after three is
+// fine." What it does to the people there, and when someone can come, are lines of their own.
+const PART = /((?<=[.!?])\s+|,\s+(?:(?:and|so|but|y|pero|así que)\s+)?|\s+(?:and|so|y|así que)\s+(?=(?:i|we|my|our|mis?|no|tengo|tenemos)(?!\p{L})))/iu;
+const OF_US = whole("^(?:now |ahora )?(?:(?:i|we) (?:can'?t|cannot|couldn'?t|have to|had to|need to|keep|don'?t (?!know|think|remember))|(?:i'm|we're) (?!calling|looking|trying|wondering|asking|just|the|an?|not sure)|(?:my|our|the) (?:baby|son|daughter|kids?|children|family|wife|husband|partner|mom|mother|dad|father)|no (?:puedo|podemos)|(?:tengo|tenemos) que|mis? (?:bebé|hij[oa]s?|espos[oa]|mamá|papá|familia)|(?:los|las) niñ[oa]s)");
+const VISIT = /^(?:(?:you|they|someone|anyone) can come (?:by )?|(?:i'm|we're) home |pueden venir |estoy en casa )?((?:on |en )?(?:any ?(?:time|day|weekday|morning|afternoon|evening)s?|weekdays?|weekends?|mornings|afternoons|evenings|(?:after|before) \d+|cualquier (?:día|hora|momento|tarde)|(?:por )?las (?:tardes|mañanas|noches)|(?:los )?(?:fines de semana|sábados|domingos)|después de las)(?!\p{L})[^.!?]*?)(?:,? (?:is|are|works?|would be|está|es)(?: (?:fine|good|okay|ok|best|great|perfect|bien))?(?: (?:for|para) [^.!?]*)?)?[.! ]*$/iu;
+const SINCE = whole("^(?:it|this|that)(?:'s| has| is)? (?:been )?(?:like (?:this|that)|going on|happening|started|began)");
+const visitTime = (text) => { const time = text.match(VISIT)?.[1]; return time && !VERB.test(time) && !/['’]s /.test(time) ? time : null; }; // "Mornings are cold" is not one
+const ALL_OF_IT = whole("(?:in |en )?(?:the |my |our )?((?:whole|entire) (?:apartment|house|place|unit|home|building)|tod[oa] (?:el|la) (?:apartamento|departamento|casa|edificio))");
+const TOLD = whole("told|called|texted|e-?mailed|asked|complained|reported|le dije|llamé|avisé");
+const notTold = (text) => text.split(/(?<=[,.;])\s+|\s+(?=(?:and|but|y|pero)(?!\p{L}))/iu).filter((s) => !TOLD.test(s)).join(' '); // "I told him last week" is not when it broke
+function oneBreath(own) {
+  const all = own.split(PART), out = {}, kept = [all[0]];
+  for (let i = 2; i < all.length; i += 2) {
+    const part = all[i], visit = visitTime(part);
+    if (visit && !out.access) out.access = visit;
+    else if (OF_US.test(part) && !(THING.test(part) && FAULT.test(part)) && !out.impact) out.impact = part;
+    else if (!SINCE.test(part) || !(WHEN.test(part) || WHEN_ES.test(part))) kept.push(all[i - 1], part);
+  }
+  const problem = kept.join('').replace(/[,\s]+$/, '');
+  return Object.keys(out).length && FAULT.test(problem) && problem.split(/\s+/).length >= 3 ? { problem, ...out } : { problem: own };
+}
+
 export function rules(text, asked, notes) {
   const out = {}, all = ownWords(text), own = UNSURE.test(all) && helps(afterUnsure(all)) ? afterUnsure(all) : all;
   const words = own.split(/\s+/).filter(Boolean).length;
   if (asked === 'happened') return splitNow(own);
   if (asked === 'now') return { now: own };
-  if (!notes.problem && words >= 3) out.problem = own;
-  if (!notes.location) { const r = rooms(text) || room(text); if (r) out.location = r; }
-  if (!notes.started) { const m = text.match(WHEN) || text.match(WHEN_ES); if (m) out.started = m[1]; }
+  if (!notes.problem && words >= 3) Object.assign(out, oneBreath(own));
+  if (['location', 'impact'].includes(asked) && !notes.access && visitTime(own)) return { access: visitTime(own) }; // "Weekends", to another question
+  if (!notes.location) { const r = rooms(text) || room(text) || text.match(ALL_OF_IT)?.[1].toLowerCase(); if (r) out.location = r; }
+  if (!notes.started) { const it = notTold(text), m = it.match(WHEN) || it.match(WHEN_ES); if (m) out.started = m[1]; }
   // "Sink." Which room? "Leaking."
   if (asked === 'location' && !out.location && words < 3 && notes.problem?.split(' ').length < 3 && FAULT.test(own) && !place(own)) out.problem = `${inSentence(notes.problem)} ${inSentence(own)}`;
   if (asked && !notes[asked] && !out[asked] && words >= 1 && !noAnswer(text)) { const v = asked === 'location' ? place(own) : own; if (v) out[asked] = v; }

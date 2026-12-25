@@ -181,7 +181,7 @@ const TEXT = {
     open: 'I am writing to ask for a repair at my home.', openAgain: (d) => `I am writing again about the repair I asked for on ${d}.`,
     say: {
       started: (v, on) => (on ? `It has been like this since ${on}.` : sinceWhen.en(v)),
-      impact: (v) => feels.en(v) || `How it affects us: ${dot(v)}`, before: (v) => `What I already told you: ${dot(v)}`, happened: (v) => `Since my first request: ${dot(v)}`, now: (v) => `How it is now: ${dot(v)}`,
+      impact: (v) => feels.en(v) || `How it affects ${/^I(?![\p{L}])/iu.test(v) ? 'me' : 'us'}: ${dot(v)}`, before: (v) => `What I already told you: ${dot(v)}`, happened: (v) => `Since my first request: ${dot(v)}`, now: (v) => `How it is now: ${dot(v)}`,
     },
     where: 'Where', since: 'Since', first: 'First request', access: 'Good times for a repair visit', ago: (n) => (n === 0 ? 'earlier today' : n === 1 ? 'yesterday' : `${n} days ago`), asOf: 'as of',
     blank: { problem: '[describe the problem]', location: '[room or area]', started: '[when it started]', access: '[days and times]' },
@@ -199,7 +199,7 @@ const TEXT = {
     open: 'Le escribo para pedir una reparación en mi casa.', openAgain: (d) => `Le escribo otra vez por la reparación que pedí el ${d}.`,
     say: {
       started: (v, on) => (on ? `Está así desde el ${on}.` : sinceWhen.es(v)),
-      impact: (v) => feels.es(v) || `Cómo nos afecta: ${dot(v)}`, before: (v) => `Lo que ya le dije: ${dot(v)}`, happened: (v) => `Desde mi primera solicitud: ${dot(v)}`, now: (v) => `Cómo está ahora: ${dot(v)}`,
+      impact: (v) => feels.es(v) || `Cómo ${/^(?:no )?(?:puedo|tengo|duermo|me)(?!\p{L})/iu.test(v) ? 'me' : 'nos'} afecta: ${dot(v)}`, before: (v) => `Lo que ya le dije: ${dot(v)}`, happened: (v) => `Desde mi primera solicitud: ${dot(v)}`, now: (v) => `Cómo está ahora: ${dot(v)}`,
     },
     where: 'Dónde', since: 'Desde cuándo', first: 'Primera solicitud', access: 'Horarios para la visita', ago: (n) => (n === 0 ? 'hoy más temprano' : n === 1 ? 'ayer' : `hace ${n} días`), asOf: 'dicho el',
     blank: { problem: '[describa el problema]', location: '[cuarto o área]', started: '[cuándo empezó]', access: '[días y horas]' },
