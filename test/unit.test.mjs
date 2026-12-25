@@ -111,6 +111,13 @@ test('notes are read back as "you"', () => each(L.toYou, [
   ["We can't use the sink, and I'm worried about my kids", "You can't use the sink, and you're worried about your kids"], ['My son has asthma', 'Your son has asthma'], ['it wakes us up, I was up all night', 'it wakes you up, you were up all night'], ['The iron pipe in the west wall', 'The iron pipe in the west wall'], ['It is cold. My son is sick.', 'It is cold. Your son is sick.'],
 ]));
 
+test('and in Spanish as "su", or as their own words', async (t) => {
+  const { says, said } = await onTheLine(t, { lang: 'es' }); await says('No hay agua caliente en toda la casa desde ayer, y mis hijos no se pueden bañar. Cualquier día después de las cinco está bien.');
+  assert.match(said('agent').at(-1), /Cómo le afecta: sus hijos no se pueden bañar\. Alguien puede ir cualquier día después de las cinco\. ¿Está bien así\?/);
+  const two = await onTheLine(t, { lang: 'es' }); await two.says('El inodoro no baja desde ayer, y no podemos usar el baño. Cualquier día está bien.');
+  assert.match(two.said('agent').at(-1), /Cómo le afecta, en sus palabras: no podemos usar el baño\./);
+});
+
 test('a reaction is checked even when it is glued to the question', () => each(L.reactAndAsk, [
   ["That's really creative, what days and times could someone come?", ["That's really creative.", 'What days and times could someone come?']],
   ["Oh no. I'm sorry, when did it start?", ["Oh no. I'm sorry.", 'When did it start?']],
@@ -197,6 +204,11 @@ test('everything in one breath, without a model', () => {
   assert.deepEqual(at('No hay agua caliente en toda la casa desde ayer, y mis hijos no se pueden bañar.'), { problem: 'No hay agua caliente en toda la casa desde ayer', impact: 'mis hijos no se pueden bañar.', location: 'toda la casa', started: 'desde ayer' });
   assert.equal(at("My name is John, I'm calling about my heater.").impact, undefined); // nothing is known to be broken yet
   assert.equal(at("The heat is out and mornings are freezing.").access, undefined);
+  assert.equal(at("The heat is out and we're freezing.").impact, "we're freezing.");
+  assert.deepEqual(at("The lock on my front door is broken, and I'm scared at night. It started on Monday."), { problem: 'The lock on my front door is broken', impact: "I'm scared at night.", location: 'front door', started: 'Monday' });
+  assert.equal(at("My fridge died last night, my wife says it's the compressor, and we had to throw out all the food.").impact, 'we had to throw out all the food.');
+  assert.equal(at("The sink leaks, and I can't cook. The floor is wet.").problem, 'The sink leaks. The floor is wet.');
+  for (const text of ["The sink is leaking and I can't tell where it comes from.", "My heater is broken and I can't reach my landlord.", "The heater is broken, my wife says it's the pump.", "The heat is broken, I'm in apartment 4B."]) assert.equal(at(text).impact, undefined, text);
   assert.equal(at('The dishwasher broke last Tuesday and I called him yesterday.').started, 'last Tuesday');
   assert.deepEqual(at('Weekends.', 'impact', { problem: 'x' }), { access: 'Weekends' });
   assert.deepEqual(at('Mornings are cold.', 'impact', { problem: 'x' }), { impact: 'Mornings are cold.' });

@@ -281,6 +281,11 @@ export class Call extends Phone {
       // was understood, it goes under the question we asked.
       for (const f of keys) if (from.known?.[f] && !notes[f] && !out.notes[f]) out.notes[f] = from.known[f];
       if (out.intent === 'answer' && ['problem', 'impact'].includes(asked) && !notes[asked] && (guess[asked]?.includes(' ') || (guess[asked] && feels[lang](guess[asked]))) && !keys.some((f) => out.notes[f] && out.notes[f] !== notes[f])) out.notes[asked] = guess[asked];
+      // "The ceiling drips, we keep a bucket under it" has the answer to a later question in it.
+      if (asked === 'problem' && guess.impact && !notes.impact && out.intent === 'answer') {
+        out.notes.impact ||= guess.impact;
+        if (!out.notes.problem || !grounded(out.notes.problem, guess.problem, 0)) out.notes.problem = guess.problem; // and not in both places
+      }
       if (asked === 'problem' && rooms(text)) out.notes.location = rooms(text); // three broken things in three rooms
       const mixUp = kind === 'first' && wrongRoom(text, notes), what = out.notes.problem || notes.problem;
       if (mixUp) { out.notes.location = mixUp.right; if (what) out.notes.problem = putRight(what, mixUp) || what; }

@@ -125,8 +125,8 @@ const ES = {
   readBack: 'Se lo repito.',
   back: {
     problem: (v) => `${v}.`, location: (v) => `Está en: ${v}.`, started: (v) => sinceWhen.es(v),
-    impact: (v) => feels.es(v) || `Cómo le afecta: ${v}.`, access: (v) => `Alguien puede ir ${v}.`, before: (v) => `Lo que ya le dijo al dueño: ${v}.`,
-    happened: (v) => `Desde entonces, ${v}.`, now: (v) => `Ahora mismo, ${v}.`,
+    impact: (v) => feels.es(v) || `Cómo le afecta${YO.test(v) ? ', en sus palabras' : ''}: ${v}.`, access: (v) => `Alguien puede ir ${v}.`, before: (v) => `Lo que ya le dijo al dueño: ${v}.`,
+    happened: (v) => `Desde entonces, ${YO.test(v) ? 'en sus palabras: ' : ''}${v}.`, now: (v) => `Ahora mismo, ${YO.test(v) ? 'en sus palabras: ' : ''}${v}.`,
   },
   ready: (code, both) => `Perfecto, su carta está lista ${both ? 'en inglés, con una copia en español para usted' : 'en español'}. Abra la página de RepairLine y ponga el código ${es(code)}. Otra vez: ${es(code)}. Si nadie va, llámeme otra vez con ese código. Que esté bien, adiós.`,
   readyWeb: (both) => `Perfecto, su carta está lista en esta página, ${both ? 'en inglés, con una copia en español para usted' : 'en español'}. Si nadie va a arreglarlo, llámeme otra vez desde aquí. Que esté bien, adiós.`,
@@ -180,7 +180,10 @@ export const toYou = (text) => text.replace(MINE, (w, at) => { const you = YOU[w
 const twice = (k, notes) => k === 'location' && notes.problem?.toLowerCase().includes(notes.location.toLowerCase());
 export const readOut = (L, notes, keys) => keys.filter((k) => notes[k] && !(keys.length > 1 && twice(k, notes))).map((k) => L.back[k](k === 'problem' ? mine(L, notes[k].replace(/[.\s]+$/, '')) : mine(L, inSentence(notes[k])).replace(/^You/, 'you')))
   .map((s) => s.charAt(0).toUpperCase() + s.slice(1)).join(' ');
-const mine = (L, text) => (L.back === EN.back ? toYou(text) : text);
+// "Mis hijos" are "sus hijos" when we say it. Verbs we leave alone, and say that these are their words.
+const SU = (text) => text.replace(/(?<!\p{L})(mi|nuestr[oa])(s?)(?!\p{L})/giu, (w, _, s) => (w[0] === w[0].toUpperCase() ? 'Su' : 'su') + s);
+const YO = whole("yo|me|nos|nosotr[oa]s|puedo|tengo|estoy|duermo|vivo|quiero|dije|(?!últimos|mismos)\\p{L}{3,}mos|(?!bebé|café|porqué)\\p{L}{3,}é");
+const mine = (L, text) => (L.back === EN.back ? toYou(text) : SU(text));
 
 // "Pipe under the kitchen sink is leaking", short enough to say in the middle of a sentence.
 export function inShort(problem) {
@@ -336,7 +339,7 @@ export function room(text) {
 
 // "The kitchen sink is leaking, the toilet doesn't flush, and the bedroom window is broken." Each
 // broken thing with its own room. "...so we all sleep in the living room" is not a second one.
-const FAULT = whole("leak\\w*|drip\\w*|brok\\w*|crack\\w*|clog\\w*|stuck|loose|won'?t|doesn'?t|don'?t|isn'?t|aren'?t|can'?t|not|stopped|out|running|runs|fell|falling|flood\\w*|mold\\w*|rott\\w*|smell\\w*|dead|dañad[oa]s?|rot[oa]s?|gotea\\w*|no|tapad[oa]s?");
+const FAULT = whole("died|quit|burst\\w*|fail\\w*|spark\\w*|flicker\\w*|leak\\w*|drip\\w*|brok\\w*|crack\\w*|clog\\w*|stuck|loose|won'?t|doesn'?t|don'?t|isn'?t|aren'?t|can'?t|not|stopped|out|running|runs|fell|falling|flood\\w*|mold\\w*|rott\\w*|smell\\w*|dead|dañad[oa]s?|rot[oa]s?|gotea\\w*|no|tapad[oa]s?");
 const COSA = whole('calentador|calefacción|estufa|horno|nevera|refrigerador|lavadora|secadora|inodoro|excusado|lavabo|lavamanos|fregadero|ducha|regadera|tubería|tubo|techo|pared|piso|ventanas?|puertas?|luz|luces|enchufe|cerradura');
 export function rooms(text) {
   const all = text.split(/[,;.]|(?<!\p{L})(?:and|also|plus|y|también)(?!\p{L})/iu).filter((s) => (THING.test(s) || COSA.test(s)) && FAULT.test(s)).map(room).filter(Boolean);
@@ -381,7 +384,8 @@ export function putRight(note, { right, wrong }) {
 // Everything in one breath: "The ceiling drips, we keep a bucket under it. Any weekday after three is
 // fine." What it does to the people there, and when someone can come, are lines of their own.
 const PART = /((?<=[.!?])\s+|,\s+(?:(?:and|so|but|y|pero|así que)\s+)?|\s+(?:and|so|y|así que)\s+(?=(?:i|we|my|our|mis?|no|tengo|tenemos)(?!\p{L})))/iu;
-const OF_US = whole("^(?:now |ahora )?(?:(?:i|we) (?:can'?t|cannot|couldn'?t|have to|had to|need to|keep|don'?t (?!know|think|remember))|(?:i'm|we're) (?!calling|looking|trying|wondering|asking|just|the|an?|not sure)|(?:my|our|the) (?:baby|son|daughter|kids?|children|family|wife|husband|partner|mom|mother|dad|father)|no (?:puedo|podemos)|(?:tengo|tenemos) que|mis? (?:bebé|hij[oa]s?|espos[oa]|mamá|papá|familia)|(?:los|las) niñ[oa]s)");
+const OF_US = whole("^(?:now |ahora )?(?:(?:i|we) (?:(?:can'?t|cannot|couldn'?t)(?! (?:figure|tell|find|see|reach|get (?:a )?(?:hold|through)|fix|stop))|(?:have|had) to(?! (?:get|fix|call|find|report))|keep|don'?t(?! (?:know|think|remember)))|(?:i'm|we're)(?! (?:calling|looking|trying|wondering|asking|just|the|an?|not sure|in|on|at|home))|(?:my|our|the) (?:baby|son|daughter|kids?|children|family|wife|husband|partner|mom|mother|dad|father)|no (?:puedo|podemos)|(?:tengo|tenemos) que|mis? (?:bebé|hij[oa]s?|espos[oa]|mamá|papá|familia)|(?:los|las) niñ[oa]s)");
+const NOT_US = whole("landlord|landlady|manager|management|owner|super|says?|said|thinks?|told|called|dueñ[oa]|caser[oa]|dice|dijo|cree");
 const VISIT = /^(?:(?:you|they|someone|anyone) can come (?:by )?|(?:i'm|we're) home |pueden venir |estoy en casa )?((?:on |en )?(?:any ?(?:time|day|weekday|morning|afternoon|evening)s?|weekdays?|weekends?|mornings|afternoons|evenings|(?:after|before) \d+|cualquier (?:día|hora|momento|tarde)|(?:por )?las (?:tardes|mañanas|noches)|(?:los )?(?:fines de semana|sábados|domingos)|después de las)(?!\p{L})[^.!?]*?)(?:,? (?:is|are|works?|would be|está|es)(?: (?:fine|good|okay|ok|best|great|perfect|bien))?(?: (?:for|para) [^.!?]*)?)?[.! ]*$/iu;
 const SINCE = whole("^(?:it|this|that)(?:'s| has| is)? (?:been )?(?:like (?:this|that)|going on|happening|started|began)");
 const visitTime = (text) => { const time = text.match(VISIT)?.[1]; return time && !VERB.test(time) && !/['’]s /.test(time) ? time : null; }; // "Mornings are cold" is not one
@@ -393,8 +397,8 @@ function oneBreath(own) {
   for (let i = 2; i < all.length; i += 2) {
     const part = all[i], visit = visitTime(part);
     if (visit && !out.access) out.access = visit;
-    else if (OF_US.test(part) && !(THING.test(part) && FAULT.test(part)) && !out.impact) out.impact = part;
-    else if (!SINCE.test(part) || !(WHEN.test(part) || WHEN_ES.test(part))) kept.push(all[i - 1], part);
+    else if (OF_US.test(part) && !NOT_US.test(part) && !(THING.test(part) && FAULT.test(part)) && !out.impact) out.impact = part;
+    else if (!SINCE.test(part) || !(WHEN.test(part) || WHEN_ES.test(part) || newStart(part))) kept.push(/,|\p{L}/u.test(all[i - 1]) || /[.!?]$/.test(kept.at(-1)) ? all[i - 1] : `.${all[i - 1]}`, part);
   }
   const problem = kept.join('').replace(/[,\s]+$/, '');
   return Object.keys(out).length && FAULT.test(problem) && problem.split(/\s+/).length >= 3 ? { problem, ...out } : { problem: own };
@@ -408,7 +412,7 @@ export function rules(text, asked, notes) {
   if (!notes.problem && words >= 3) Object.assign(out, oneBreath(own));
   if (['location', 'impact'].includes(asked) && !notes.access && visitTime(own)) return { access: visitTime(own) }; // "Weekends", to another question
   if (!notes.location) { const r = rooms(text) || room(text) || text.match(ALL_OF_IT)?.[1].toLowerCase(); if (r) out.location = r; }
-  if (!notes.started) { const it = notTold(text), m = it.match(WHEN) || it.match(WHEN_ES); if (m) out.started = m[1]; }
+  if (!notes.started) { const it = notTold(text), when = (it.match(WHEN) || it.match(WHEN_ES))?.[1] || (asked === 'problem' && newStart(it)); if (when) out.started = when; }
   // "Sink." Which room? "Leaking."
   if (asked === 'location' && !out.location && words < 3 && notes.problem?.split(' ').length < 3 && FAULT.test(own) && !place(own)) out.problem = `${inSentence(notes.problem)} ${inSentence(own)}`;
   if (asked && !notes[asked] && !out[asked] && words >= 1 && !noAnswer(text)) { const v = asked === 'location' ? place(own) : own; if (v) out[asked] = v; }
