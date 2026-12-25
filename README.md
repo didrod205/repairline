@@ -20,9 +20,11 @@ In the 2023 American Housing Survey about one in five renter households in the U
 4. **You get a dated letter.** "Two days ago" has become a date. Your name and address are blanks that you fill in on your own screen. They stay in your browser. You copy, print or email the letter yourself. RepairLine never contacts the landlord.
 5. **Nobody came? Call again.** Press "Call again about this" on the page, or dial the number and give the code. It remembers the first request and asks what has happened since. The second letter names the first one, with its date. In Texas that letter can be the one that counts: if the landlord has not made a diligent effort within seven days, [the Attorney General tells renters](https://www.texasattorneygeneral.gov/consumer-protection/home-real-estate-and-travel/renters-rights), "you will need to send a second notice letter", unless the first went by certified or registered mail.
 
+![The first and the second letter side by side. The second one names the first, with its date, and says that nobody came.](docs/letters.png)
+
 **Things to try:** interrupt it, change your mind about the room, switch to Spanish in the middle, ask "are you a real person?", or press `#` to finish early.
 
-**To try the second call without making a first one,** open [our sample request](https://repairline.elab-studio.com/t/322846) and press "Call again about this". On a phone, say you called before and give its code, 322 846. You get a page of your own.
+**To try the second call without making a first one,** open [our sample request](https://repairline.elab-studio.com/t/322846) and press "Call again about this". On a phone, say you called before and give its code, 322 846. You get a page of your own. The second letter from our own test call is [here](https://repairline.elab-studio.com/t/598213).
 
 ## How it works
 
