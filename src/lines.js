@@ -82,9 +82,9 @@ const EN = {
   silentBye: (code) => `I can't hear you, so I'll save what we have. ${code ? `Your page code is ${en(code)}. ` : ''}Goodbye.`,
   limit: (code) => `We are at the time limit for one call. I saved your request. ${code ? `Your page code is ${en(code)}. ` : ''}Goodbye.`,
   nothing: 'Okay. Call back any time something needs fixing. Goodbye.',
-  busy: 'RepairLine has reached its call limit for today. Please try again tomorrow. Goodbye.',
-  full: 'RepairLine has reached its call limit for today. If you have a guest code, please enter it now.',
-  tomorrow: 'Please try again tomorrow. Goodbye.',
+  busy: 'RepairLine has reached its call limit for now. Please try again another day. Goodbye.',
+  full: 'RepairLine has reached its call limit for now. If you have a guest code, please enter it.',
+  tomorrow: 'Please try again another day. Goodbye.',
   error: (code) => `Sorry, something went wrong on our side. What you told me is saved under page code ${en(code)}. Please call again to finish.`,
 };
 

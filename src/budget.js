@@ -5,8 +5,8 @@ const DAILY_WEB_CALLS_PER_VISITOR = 8;
 const DAILY_WRONG_CODES = 20;
 // Workers AI gives 10,000 neurons a day for free. We stop well before that and go scripted.
 const DAILY_NEURONS = 8000;
-// Stop taking calls while there is still enough credit to keep the phone number itself.
-const RESERVE_USD = 4;
+// Below this much credit only invited callers get in, so a busy month cannot use up the calls of the judges.
+const RESERVE_USD = 12;
 
 export class Budget {
   constructor(state, env) { this.state = state; this.env = env; }

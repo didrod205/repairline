@@ -10,7 +10,7 @@ Built for the Twilio Voice AI Hackathon, Track 1, The Voice AI Agent.
 
 ## Why
 
-In the 2023 American Housing Survey about one in five renter households in the US had a leak, mold, or a heating equipment breakdown that left them cold ([how we counted](#sources)). California's guide for tenants and Arizona's courts give the same advice for getting it fixed: put it in writing, and keep a copy. The guide says why: a dated copy shows "that notice was given and what it said". RepairLine turns a phone call into that letter, for people who would rather talk than type, and in Spanish too.
+In the 2023 American Housing Survey about one in five renter households in the US had a leak, mold, or a heating equipment breakdown that left them cold ([how we counted](#sources)). California's guide for tenants and Arizona's courts give the same advice for getting it fixed: put it in writing, and keep a copy. The guide says why: a dated copy shows "that notice was given and what it said". In Arizona you can even have a small repair done and take it off the rent, but only [after telling the landlord in writing](https://www.azleg.gov/ars/33/01363.htm). RepairLine turns a phone call into that letter, for people who would rather talk than type, and in Spanish too.
 
 ## What happens on a call
 
@@ -71,7 +71,7 @@ If a caller mentions a gas smell, a fire or a carbon monoxide alarm, it stops as
 - **It is not a repair:** a landlord on the line, a joke, or "I'm just testing" gets a straight answer from code, not "I'm sorry to hear that".
 - **A slow or failing model:** each request has a deadline, a stand-in (GLM 4.7 Flash for notes, Llama 3.1 8B for short lines), and a scripted line after that. With every model switched off, 22 of the 23 test conversations below still pass. The other one asks something the caller had already answered.
 - **Our server is down:** the number falls back to a short message that says so.
-- **Cost:** 4.5 minutes per call, 45 minutes and 8,000 Workers AI neurons per day, 12 calls per phone and 8 per browser visitor. Past the neuron limit the call goes on without a model. Past the other limits, people you invited can still get in with a guest code on the keypad.
+- **Cost:** 4.5 minutes per call, 45 minutes and 8,000 Workers AI neurons per day, 12 calls per phone and 8 per browser visitor, and a stop when less than $12 of Twilio credit is left. Past the neuron limit the call goes on without a model. Past the other limits, people you invited can still get in with a guest code on the keypad.
 
 ## Privacy
 

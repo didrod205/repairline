@@ -365,8 +365,10 @@ test('after the daily limit only an invited caller gets in', async () => {
   assert.match(await ring(), /<ConversationRelay/);
   await day.fetch(new Request('https://budget/spend', { method: 'POST', body: '{"minutes":60}' }));
   assert.match(await ring(), /<Gather numDigits="6"[^>]*action="https:\/\/line\.test\/voice">.*guest code/);
-  assert.match(await ring({ Digits: '111111' }), /call limit for today.*<Hangup\/>/);
+  assert.match(await ring({ Digits: '111111' }), /call limit for now.*<Hangup\/>/);
   assert.match(await ring({ Digits: '246810' }), /<ConversationRelay/);
+  Object.assign(day.rec, { minutes: 0, callers: {}, usd: 11.9 }); // a new day, but the credit is running low
+  assert.match(await ring(), /<Gather/); assert.match(await ring({ Digits: '246810' }), /<ConversationRelay/);
   delete env.GUEST_CODE;
   assert.doesNotMatch(await ring(), /guest|<ConversationRelay/);
 });
