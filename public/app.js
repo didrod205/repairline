@@ -156,8 +156,10 @@ async function openTicket(code) {
           page.sheet = new Sheet($('sheet'));
           page.sheet.no.append(editButton);
         }
+        const first = !page.t;
         page.t = t;
         drawTicket();
+        if (first && line.call) window.scrollTo(0, 0); // where the question is
         const age = Date.now() - (t.transcript.at(-1)?.at || t.created);
         if (!t.live) ms = age < 60000 ? 1500 : age < 600000 ? 5000 : 60000;
       }
