@@ -17,6 +17,7 @@ const KEEP_WORDS = DAY; // what was said on the call
 const KEEP_PAGE = 30 * DAY; // the notes and the letter, so a second call can build on them
 const MAX_TURNS = 14;
 const PAUSE_MS = 260; // transcript unchanged this long: start preparing an answer
+const ALARM_MS = 1500; // gas, CO or fire in a story without a pause: cut in after this long
 
 export class Call extends Phone {
   inbox = []; // caller speech that has not been handled yet
@@ -187,8 +188,14 @@ export class Call extends Phone {
     clearTimeout(this.pause);
     text = this.partial = heardRight(text);
     if (this.working || this.t.ending) return;
+    if (!this.t.safety && safetyKind(text)) { // the one answer that does not wait for the end of the turn
+      this.alarm ||= Date.now();
+      this.pause = setTimeout(() => this.hear(text, lang).catch((e) => this.log('error', e.stack || e)), Math.min(PAUSE_MS, this.alarm + ALARM_MS - Date.now()));
+      return;
+    }
+    this.alarm = 0;
     this.pause = setTimeout(() => {
-      if (this.working || safetyKind(text) || this.t.lastAsk === 'code' || (this.noRepairYet() && notRepair(text))) return;
+      if (this.working || this.t.lastAsk === 'code' || (this.noRepairYet() && notRepair(text))) return;
       const from = this.start(text);
       if (this.early?.key !== key(from.text)) this.early = this.prepare(from, pickLang(this.t.lang, lang, text));
     }, /[^.][.!?]$/.test(text) ? 0 : PAUSE_MS);
@@ -196,6 +203,7 @@ export class Call extends Phone {
 
   async hear(text, lang) {
     clearTimeout(this.pause);
+    this.alarm = 0;
     text = heardRight(text);
     // Now and then the final transcript loses the last word the partial one had.
     if (this.partial && key(this.partial).startsWith(`${key(text)} `)) { this.log('kept', `"${this.partial}" over "${text}"`); text = this.partial; }
@@ -424,9 +432,10 @@ export class Call extends Phone {
 
   // They talked over our goodbye. "Perfect, thanks" needs no answer, "wait, it was Wednesday" does.
   reopen(text) {
+    const last = this.t.transcript.findLast((x) => x.role === 'caller');
+    if (this.t.safety && last && key(text).startsWith(key(last.text))) { last.text = text; return false; } // the rest of the sentence we cut into
     if (this.cutAfter === undefined) return false;
     if (this.t.safety || closing(text)) {
-      const last = this.t.transcript.findLast((x) => x.role === 'caller');
       if (last) last.text = join(key(text).startsWith(key(last.text.split(' ').at(-1))) ? last.text.replace(/ ?\S+$/, '') : last.text, text).trim(); // "Yes. Per" "Perfect, thank you."
       this.goodbyeAgain();
       return false;
@@ -438,13 +447,23 @@ export class Call extends Phone {
   }
 
   async emergency(kind, text) {
-    const t = this.t, had = { ...t.notes };
+    const t = this.t, main = t.kind === 'again' ? 'now' : 'problem', had = { ...t.notes };
     t.safety = kind; t.urgent = true; t.stage = 'done';
-    t.notes[t.kind === 'again' ? 'now' : 'problem'] ||= text;
+    t.notes[main] ||= text;
     if (room(text)) t.notes.location ||= room(text);
+    if (t.lang === 'en') t.notes.problem = withThe(t.notes.problem);
     this.log('safety', `${kind}: fixed message, no model`);
     this.farewell(safetyLine(kind, t.lang), { interruptible: false });
-    // Tidier notes for the page, while the caller is already on the way out.
+    this.draft();
+    setTimeout(() => this.afterwards(text, main, had).catch((e) => this.log('error', e.stack || e)), 1200);
+    return this.save();
+  }
+  // Tidier notes for the page, while the caller is on the way out, and with the end of the sentence we cut into.
+  async afterwards(text, main, had) {
+    const t = this.t, said = t.transcript.findLast((x) => x.role === 'caller').text;
+    if (key(said).startsWith(key(text))) text = said;
+    if (!had[main]) t.notes[main] = text;
+    if (room(text)) t.notes.location ||= room(text);
     const tidy = t.ai ? await takeNotes(this.env, { kind: t.kind, about: inShort(t.notes.problem), lang: t.lang, notes: {}, agent: '', caller: text }, this.spend) : null;
     for (const f of keysOf(t.kind)) if (!had[f] && tidy?.notes[f] && grounded(tidy.notes[f], text) && !/\bnow\b|ahora/i.test(f === 'started' && tidy.notes[f])) t.notes[f] = tidy.notes[f];
     if (t.lang === 'en') t.notes.problem = withThe(t.notes.problem);

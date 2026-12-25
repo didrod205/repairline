@@ -337,7 +337,7 @@ test('a second letter names the first one', () => {
 
 // ---- the turns of a call, without a model and without Twilio --------------------------------
 async function onTheLine(t, init = {}) {
-  t.mock.timers.reset(); t.mock.timers.enable({ apis: ['setTimeout'] });
+  t.mock.timers.reset(); t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.UTC(2026, 11, 24, 20) });
   const sent = [], ok = { fetch: async () => Response.json({ ok: true }) }, by = (stub) => ({ idFromName: (x) => x, get: () => stub });
   const env = { BUDGET: by(ok), CALLS: by({ fetch: async () => new Response('', { status: 404 }) }) };
   const storage = { get: async () => null, put: async () => {}, setAlarm: async () => {}, deleteAlarm: async () => {} };
@@ -378,6 +378,22 @@ test('whoever switches to Spanish hears in Spanish that this is an AI, once, and
     assert.match(said('agent')[1], NOTICE); assert.equal(said('agent').filter((x) => NOTICE.test(x)).length, 1);
   }
   const gas = await onTheLine(t); await gas.says('Hola, huele a gas en la cocina.'); assert.doesNotMatch(gas.said('agent')[1], NOTICE);
+});
+
+test('gas does not wait for the end of the sentence', async (t) => {
+  const { call, said, says } = await onTheLine(t), hears = (voicePrompt) => call.onMessage({ type: 'prompt', voicePrompt, lang: 'en', last: false });
+  await hears('Hi. I smell'); t.mock.timers.tick(200); await hears('Hi. I smell gas in my kitchen'); t.mock.timers.tick(200);
+  assert.equal(said('agent').length, 1); // still talking
+  t.mock.timers.tick(100); await Promise.resolve(); await Promise.resolve();
+  assert.match(said('agent')[1], /leave the building/); assert.equal(call.t.safety, 'gas');
+  await says('Hi. I smell gas in my kitchen. Like rotten eggs.');
+  t.mock.timers.tick(1200); await new Promise((ok) => setImmediate(ok));
+  assert.deepEqual(said('caller'), ['Hi. I smell gas in my kitchen. Like rotten eggs.']); assert.equal(said('agent').length, 2);
+  assert.match(call.t.letter.text, /rotten eggs/); assert.equal(call.t.notes.location, 'kitchen');
+
+  const story = await onTheLine(t), words = "I smell gas in my kitchen and it is really strong and my kids are here and I don't know what to do".split(' ');
+  for (let n = 1; n <= words.length && story.said('agent').length < 2; n++) { story.call.onMessage({ type: 'prompt', voicePrompt: words.slice(0, n).join(' '), lang: 'en', last: false }); t.mock.timers.tick(200); await Promise.resolve(); await Promise.resolve(); }
+  assert.match(story.said('agent')[1], /leave the building/); assert.ok(story.said('caller')[0].split(' ').length < 13, story.said('caller')[0]);
 });
 
 test('someone who tries the line out gets a real letter', async (t) => {
