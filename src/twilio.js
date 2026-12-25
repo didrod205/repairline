@@ -46,8 +46,17 @@ export const askGuest = (host, L) => xml(`<Gather numDigits="6" timeout="6" acti
 const VOICE = 'UgBBYS2sOqTuMpoF3BR0-v4';
 const HINTS = 'stopped working,leaking,clogged,no heat,no hot water,heater,radiator,faucet,mold,landlord,outlet,ceiling,toilet,dishwasher,water heater,mice,roaches';
 
+// How long to wait before it is our turn. speechTimeout is for when Twilio is not sure the caller is
+// done: "What needs fixing?" gets long answers with pauses, "is that right?" gets a yes, a code needs
+// time to read out. turnMinSilence is the pause after which a complete sentence counts as the answer.
+// "Nobody came... He texted me, and then nothing" is a story, and stories go on after a full stop.
+const SPEECH_TIMEOUT = { problem: 1100, location: 700, started: 700, impact: 900, access: 800, happened: 1300, now: 1200, code: 1500, confirm: 650 };
+const MIN_SILENCE = { happened: 850, now: 750 };
+export const patience = (ask) => ({ speechTimeout: SPEECH_TIMEOUT[ask], turnMinSilence: MIN_SILENCE[ask] || 250 });
+
 // Settings: www.twilio.com/docs/voice/twiml/connect/conversationrelay
-export function relay({ host, code, greeting, lang }) {
+export function relay({ host, code, greeting, lang, ask = 'problem' }) {
+  const { speechTimeout, turnMinSilence } = patience(ask);
   const [first, other] = lang === 'es' ? ['es-US', 'en-US'] : ['en-US', 'es-US']; // both have to be listed, or <Failover> is refused
   return xml(`
   <Connect action="https://${host}/after?code=${code}">
@@ -55,7 +64,7 @@ export function relay({ host, code, greeting, lang }) {
       welcomeGreeting="${esc(greeting)}" welcomeGreetingInterruptible="none"
       ttsLanguage="${first}" ttsProvider="ElevenLabs" voice="${VOICE}"
       transcriptionLanguage="multi" transcriptionProvider="Deepgram" speechModel="nova-3-general" hints="${HINTS}"
-      turnDetection="true" turnMinSilence="250" eotThreshold="0.5" speechTimeout="1100" partialPrompts="true"
+      turnDetection="true" turnMinSilence="${turnMinSilence}" eotThreshold="0.5" speechTimeout="${speechTimeout}" partialPrompts="true"
       interruptible="any" interruptSensitivity="medium" ignoreBackchannel="true" echoPromptFiltering="true"
       dtmfDetection="true" applicationReconnect="true" events="speaker-events config-updated">
       <Language code="multi" ttsProvider="ElevenLabs" voice="${VOICE}" transcriptionProvider="Deepgram" speechModel="nova-3-general"/>

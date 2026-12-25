@@ -69,7 +69,7 @@ async function answer(url, env, params) {
     const r = await call(env, code).fetch('https://call/init', { method: 'POST', body: JSON.stringify({ code, web, ai: door.ai, tz, lang, greeting, prior }) });
     if (r.status !== 200) continue; // code in use
     if (web) await budget(env, '/link', { id: web, code });
-    return relay({ host: url.host, code, greeting, lang });
+    return relay({ host: url.host, code, greeting, lang, ask: prior ? 'happened' : 'problem' });
   }
   return spoken('Sorry, RepairLine is busy right now. Please call again in a minute.');
 }

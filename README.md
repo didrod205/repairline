@@ -57,7 +57,7 @@ If a caller mentions a gas smell, a fire or a carbon monoxide alarm, it stops as
 | `partialPrompts` | Starting on the answer while the caller is still talking |
 | `interrupt` messages | The transcript keeps only the words the caller heard. A question that was cut off is asked again |
 | `events="speaker-events"` | The silence timer starts when the agent has really stopped speaking, and the call ends only after the goodbye has been heard |
-| `config` messages | `speechTimeout` changes with the question: "What needs fixing?" gets patience, "Is that right?" gets a quick answer |
+| `config` messages | `speechTimeout` and `turnMinSilence` change with the question. "What has happened since then?" gets a story with pauses in it, so it gets patience. "Is that right?" gets a quick answer |
 | `transcriptionLanguage="multi"` | The caller can speak English or Spanish at any point, and the same voice answers in both |
 | `ignoreBackchannel`, `echoPromptFiltering` | "Uh-huh" and the agent's own voice do not interrupt it |
 | `<Failover>` | A second voice provider if the first one fails |
@@ -81,7 +81,7 @@ The call never asks for a name, an address or a phone number. The greeting says 
 
 ## Tests
 
-- `node --test test/unit.test.mjs`: 44 tests for the rules, dates, checks, letters and limits. No network, no keys.
+- `node --test test/unit.test.mjs`: 45 tests for the rules, dates, checks, letters and limits. No network, no keys.
 - `TWILIO_AUTH_TOKEN=... node test/simulate.mjs https://your-worker.workers.dev`: plays Conversation Relay against a deployed Worker with signed requests, partial transcripts, interruptions, silence, reconnects and key presses. 23 conversations, from a clear request to a caller who answers with one word at a time.
 - Real calls through Twilio, placed from a browser. The caller in the video and on the home page is a computer voice from ElevenLabs, playing recorded lines into the microphone of the normal web page.
 

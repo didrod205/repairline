@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as L from '../src/lines.js';
 import * as T from '../src/letter.js';
-import { callerZone } from '../src/twilio.js';
+import { callerZone, patience } from '../src/twilio.js';
 import { Call } from '../src/call.js';
 import worker, { Budget } from '../src/worker.js';
 
@@ -259,6 +259,10 @@ test('dates are added only when they are certain', () => {
   assert.equal(on('last week'), null);
   assert.equal(on('about two weeks ago'), null);
   assert.equal(T.exactDate('yesterday', Date.UTC(2026, 11, 25, 6), 'en'), null); // already Friday in New York, still Thursday in Los Angeles
+});
+
+test('Twilio accepts every wait we ask for', () => { // 600 to 5000 ms, and 300 more than the shortest pause
+  for (const ask of ['problem', 'location', 'started', 'impact', 'access', 'happened', 'now', 'code', 'confirm']) { const p = patience(ask); assert.ok(p.speechTimeout >= 600 && p.speechTimeout - p.turnMinSilence >= 300 && p.turnMinSilence >= 100, ask); }
 });
 
 test('the date is the date where the caller is', () => {
