@@ -74,9 +74,10 @@ test('short words that are not answers', () => {
 });
 
 test('what the recognizer drops comes back', () => each(L.heardRight, [
-  ["Hi. My bedroom heater's working 2 days ago.", 'Hi. My bedroom heater stopped working 2 days ago.'], ['The dryers working last night', 'The dryer stopped working last night'],
-  ['Hi. My bedroom heater stopped work. 2 days ago.', 'Hi. My bedroom heater stopped working 2 days ago.'], ['The oven stopped work', 'The oven stopped working'],
+  ["Hi. My bedroom heater's working 2 days ago.", 'Hi. My bedroom heater stopped working two days ago.'], ['The dryers working last night', 'The dryer stopped working last night'],
+  ['Hi. My bedroom heater stopped work. 2 days ago.', 'Hi. My bedroom heater stopped working two days ago.'], ['The oven stopped work', 'The oven stopped working'],
   ["The heater's working now", "The heater's working now"], ['It stopped working two days ago', 'It stopped working two days ago'], ["Nobody's working on it", "Nobody's working on it"],
+  ["Still no heat. And now we're all sleeping in 1 room.", "Still no heat. And now we're all sleeping in one room."], ['2 of the 4 burners', 'two of the four burners'], ['My code is 4 8 2 1 5 7.', 'My code is 4 8 2 1 5 7.'], ['Any day after 4 every week', 'Any day after 4 every week'], ['Apartment 3 has it too', 'Apartment 3 has it too'],
 ]));
 
 test('the end of a word can be repaired, the meaning cannot', () => {
@@ -230,7 +231,12 @@ test('a promised day does not get lost in the letter', () => {
   assert.equal(T.checked(whole, source, notes), whole);
   const pipe = { problem: 'The pipe is leaking. It started last Thursday and gets worse at night', started: 'last Thursday' }, open = 'I am writing to ask for a repair at my home.';
   assert.equal(T.checked(`${open} The pipe is leaking. It started last Thursday and gets worse at night.`, 'the pipe is leaking, it started last thursday and gets worse at night', pipe, 'en', 'December 17, 2026'), `${open} The pipe is leaking. It has been like this since December 17, 2026. It gets worse at night.`);
-  assert.equal(T.checked(`${again} Since my first request, nobody came. You said you would send someone, but they did not show up. ${now}`, source, notes), `${again} Since my first request: ${happened} ${now}`);
+  assert.equal(T.checked(`${again} Since my first request, nobody came. You said you would send someone, but they did not show up. ${now}`, source, notes), `${again} Since my first request: Nobody came. You said you would send someone on Monday, but nobody showed up. ${now}`);
+  // "Nobody came. He texted me" does not become "you texted me and then nobody came".
+  const told = { problem: 'The oven is broken', happened: 'nobody came. He texted me that he got the letter and then nothing.', now }, all = Object.values(told).join(' ') + again;
+  const right = `${again} Since my first request: nobody came. You texted me that you got the letter and then nothing. ${now}`;
+  for (const s of ['you texted me that you got the letter and then nobody came.', 'nobody came.']) assert.equal(T.checked(`${again} Since my first request, ${s} ${now}`, all, told), right);
+  assert.match(T.checked(`${again} Since my first request, nobody came and you texted me that you got the letter, and then nothing. ${now}`, all, told), /nobody came and you texted me that you got the letter, and then nothing\./);
 });
 
 test('nobody turns the volume up but the caller', () => {
@@ -344,7 +350,7 @@ test('a correction that arrives in pieces is one correction', async (t) => {
   await says('Oh, sorry. Wait.');
   await cuts('', 0);
   await says("It's the living room, not the bedroom.");
-  assert.deepEqual(said('caller'), ['Hi. My bedroom heater stopped working 2 days ago.', "Oh, sorry. Wait. It's the living room, not the bedroom."]);
+  assert.deepEqual(said('caller'), ['Hi. My bedroom heater stopped working two days ago.', "Oh, sorry. Wait. It's the living room, not the bedroom."]);
   assert.equal(call.t.notes.location, 'living room');
   assert.match(call.t.notes.problem, /living room/);
 });

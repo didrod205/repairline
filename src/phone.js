@@ -12,7 +12,10 @@ const NOISE_MS = 3000; // something cut us off but no words followed: it was a n
 const HEARD_MS = 3500; // enough of a goodbye
 // How long Twilio waits when it is not sure the caller is done. "What needs fixing?" gets long
 // answers with pauses, "is that right?" gets a yes, a code needs time to read out.
-const PATIENCE_MS = { problem: 1100, location: 700, started: 700, impact: 900, access: 800, happened: 1100, now: 800, code: 1500, confirm: 650 };
+const PATIENCE_MS = { problem: 1100, location: 700, started: 700, impact: 900, access: 800, happened: 1200, now: 1000, code: 1500, confirm: 650 };
+// "Well, nobody came... He texted me, and then nothing." A story has pauses in it, so there Twilio
+// has to be surer that it is over.
+const SURE = { happened: 0.8, now: 0.7 };
 const NOTICE = '2026-12-25: AI assistant, call is transcribed to write a repair request, stay on the line to agree';
 
 export class Phone {
@@ -142,7 +145,7 @@ export class Phone {
 
   // ---- what we tell Twilio ----------------------------------------------------------------
   send(message) { try { this.ws?.send(JSON.stringify(message)); } catch {} }
-  waitFor(ask) { this.send({ type: 'config', session: { speechTimeout: PATIENCE_MS[ask] } }); }
+  waitFor(ask) { this.send({ type: 'config', session: { speechTimeout: PATIENCE_MS[ask], eotThreshold: SURE[ask] || 0.5 } }); }
 
   speak(text, { interruptible, ...timing } = {}) {
     const t = this.t;

@@ -259,7 +259,7 @@ export async function writeLetter(env, { kind, lang, notes, firstAsked, callerWo
   const messages = [
     { role: 'system', content: `You write the main paragraph of a tenant's ${again ? 'second repair request' : 'repair request'} to a landlord, from notes taken on a phone call.
 - In this order: ${[`"${open}"`, ...order].map((x, i) => `(${i + 1}) ${x}`).join(' ')}
-- Write like a person: first person, short plain sentences, polite and calm. Say each thing once, then stop. No sentence about "this situation" or "this issue".
+${notes.happened ? '- What has happened since is evidence. Tell all of it, in the order the tenant told it.\n' : ''}- Write like a person: first person, short plain sentences, polite and calm. Say each thing once, then stop. No sentence about "this situation" or "this issue".
 - The letter speaks to the landlord. ${you ? `Where the notes say "he", "she" or "the landlord" and mean the landlord, write "you"${es ? ' (in Spanish "usted")' : ''}.` : 'Nobody in the notes is the landlord, so never write "you" or "your". Keep "he", "she", "they", "we" and "I" as they are.'}
 - Use only facts in the notes. Do not add causes, dates, names, laws, rights, deadlines, or demands. Do not mention visit times or when it started, those are listed separately.
 - This is the style, for a different problem: "${STYLE[kind].en}"

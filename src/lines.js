@@ -294,7 +294,10 @@ export const asksCode = (text) => CODE_Q.test(text) && !/\d/.test(text);
 const AGO = '(?=(?:about |around |like )?(?:(?:\\d+|an?|one|two|three|four|five|six|seven|a few|a couple(?: of)?) (?:hour|day|night|week|month)s? ago|yesterday|last (?:night|week|month|\\w+day)|this morning)\\b)';
 const DROPPED = new RegExp(`(?:'s| is|s) working ${AGO}`, 'gi');
 const STOPPED_WORK = new RegExp(`\\bstopped work(?:ing)?[.,] ${AGO}`, 'gi'); // "stopped work. 2 days ago"
-export const heardRight = (text) => clock(text.replace(DROPPED, ' stopped working ').replace(STOPPED_WORK, 'stopped working ').replace(/\bstopped work\b/gi, 'stopped working'));
+// The recognizer writes "in 1 room". Small numbers are words, in the letter too. Times and codes stay.
+const ONE_TO_NINE = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
+const inWords = (text) => text.replace(/(?<![\p{L}\d.,:$#\/-]|\d |(?:apartment|apt|unit|room|floor|number|suite|building|after|before|until|around|by|at) )([1-9])(?= (?:of|or|and|more|\p{Ll}{3,})(?!\p{L}))(?! (?:cuarto|baño|día|semana|mes|año|hora|vez|niñ|hij|persona|percent|degrees|dollars))/giu, (d) => ONE_TO_NINE[d]);
+export const heardRight = (text) => clock(inWords(text).replace(DROPPED, ' stopped working ').replace(STOPPED_WORK, 'stopped working ').replace(/\bstopped work\b/gi, 'stopped working'));
 // "The kid are doing their homework." If the model's note is the same sentence with only the end of
 // a word repaired, the note is what they said.
 export function repaired(own, note) {

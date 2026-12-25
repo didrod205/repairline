@@ -131,9 +131,9 @@ export function checked(text, source, notes = {}, lang = 'en', startedOn = null,
   if (kept.length < 2) return null;
   // "You said you would come." When? A day or a number the caller gave must not get lost: then the
   // note goes in the way it was said. So does the problem, if the model talked around it.
-  for (const [k, words] of [['problem', () => dot(cap(notes.problem.replace(...TEXT[lang].there)))], ...['impact', 'before', 'happened', 'now'].map((x) => [x, () => say[x](notes[x])])]) {
+  for (const [k, words] of [['problem', () => dot(cap(notes.problem.replace(...TEXT[lang].there)))], ...['impact', 'before', 'happened', 'now'].map((x) => [x, () => say[x](x === 'happened' && lang === 'en' && meansLandlord(notes) ? asYou(notes[x]) : notes[x])])]) {
     const have = `${kept.join(' ')} ${['happened', 'now'].includes(k) ? '' : `${notes.started} ${startedOn}`}`; // since when has its own sentence
-    if (!notes[k] || !(invented(notes[k], have) || (k === 'problem' && share(notes[k], known(kept.join(' '))) < 0.5))) continue;
+    if (!notes[k] || !(invented(notes[k], have) || (k === 'problem' && share(notes[k], known(kept.join(' '))) < 0.5) || (k === 'happened' && (share(notes[k], known(kept.join(' '))) < 0.6 || !inOrder(notes[k], kept.join(' ')))))) continue;
     const told = known(notes[k]), same = kept.map((x, i) => i > 0 && share(x, told) >= 0.5), at = same.indexOf(true);
     for (let i = kept.length - 1; i > 0; i--) if (same[i]) kept.splice(i, 1);
     kept.splice(at > 0 ? at : k === 'problem' ? 1 : kept.length, 0, words());
@@ -145,6 +145,21 @@ export function checked(text, source, notes = {}, lang = 'en', startedOn = null,
   for (const k in say) if (k !== 'started' && notes[k] && share(notes[k], told) < 0.5) kept.push(say[k](notes[k]));
   return kept.join(' ');
 }
+
+// "Nobody came. He texted me" is not "you texted me and then nobody came". What came first stays first.
+function inOrder(note, text) {
+  const words = text.toLowerCase().match(/[\p{L}\d']+/gu) || [], parts = note.split(/(?<=[.!?])\s+|,\s+(?=(?:and|but|then|y|pero|luego)(?!\p{L}))/iu).map((s) => content(s)); let at = -1;
+  for (const [i, part] of parts.entries()) {
+    const own = part.filter((w) => !parts.some((p, k) => k !== i && p.includes(w))), first = words.findIndex((w) => own.some((o) => w.startsWith(o.slice(0, 4))));
+    if (first < 0) continue;
+    if (first < at) return false;
+    at = first;
+  }
+  return true;
+}
+// In a letter to him, "he texted me" is "you texted me", as long as the verb stays the same.
+const asYou = (text) => (/\b(?:he|she)(?! (?:\w+ed|said|told|got|came|went|left|sent|wrote|never|just|only|did(?:n't)?|would(?:n't)?|will|won't|could(?:n't)?|can(?:'t)?|had(?:n't)?) ?)\b/i.test(text) || /\b(?:him|her)self\b/i.test(text) ? text
+  : text.replace(/\b(he|she|him|his)\b/gi, (w) => { const x = /^his$/i.test(w) ? 'your' : 'you'; return w[0] === w[0].toUpperCase() ? cap(x) : x; }));
 
 // How much of a text is made of words we know. "Text" and "texted" are the same word here.
 const GENERIC = new Set(['probl', 'issue', 'affec', 'daily', 'life', 'unabl', 'since', 'first', 'reque', 'repai', 'home', 'situa', 'landl', 'curre', 'also', 'still', 'start', 'began', 'like', 'vida', 'diari', 'casa', 'repar', 'afect', 'solic', 'dueño', 'prime', 'empez', 'desde', 'asked']);
