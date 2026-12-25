@@ -38,7 +38,9 @@ export function callerZone({ tz, FromState, FromCountry }) {
 
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 export const xml = (body) => new Response(`<?xml version="1.0" encoding="UTF-8"?>\n<Response>${body}</Response>`, { headers: { 'content-type': 'text/xml' } });
-export const spoken = (text) => xml(`<Say voice="Google.en-US-Neural2-J">${esc(text)}</Say><Hangup/>`);
+const line = (text) => `<Say voice="Google.en-US-Neural2-J">${esc(text)}</Say>`;
+export const spoken = (text) => xml(`${line(text)}<Hangup/>`);
+export const askGuest = (host, L) => xml(`<Gather numDigits="6" timeout="6" action="https://${host}/voice">${line(L.full)}</Gather>${line(L.tomorrow)}<Hangup/>`);
 
 // One ElevenLabs v4 voice speaks both languages, so a caller who switches keeps the same agent.
 const VOICE = 'UgBBYS2sOqTuMpoF3BR0-v4';

@@ -5,6 +5,7 @@ import * as L from '../src/lines.js';
 import * as T from '../src/letter.js';
 import { callerZone } from '../src/twilio.js';
 import { Call } from '../src/call.js';
+import worker, { Budget } from '../src/worker.js';
 
 const each = (fn, cases) => { for (const [input, want] of cases) assert.deepEqual(fn(input), want, JSON.stringify(input)); };
 const DEC24 = Date.UTC(2026, 11, 25, 3); // Thursday evening, December 24, from New York to Los Angeles
@@ -261,4 +262,19 @@ test('thanks over the goodbye does not open the call again', async (t) => {
   assert.equal(said('caller').at(-1), 'Yes. Perfect. Thank you.');
   assert.equal(call.t.stage, 'done');
   assert.match(call.t.letter.text, /homework/);
+});
+
+test('after the daily limit only an invited caller gets in', async () => {
+  const stored = new Map(), env = { GUEST_CODE: '246810' };
+  const day = new Budget({ storage: { get: async (k) => stored.get(k), put: async (k, v) => stored.set(k, v) }, waitUntil() {} }, env);
+  const only = (object) => ({ idFromName: (name) => name, get: () => ({ fetch: (u, o) => object(new Request(u, o)) }) });
+  Object.assign(env, { BUDGET: only((r) => day.fetch(r)), CALLS: only(() => new Response('ok')) });
+  const ring = async (more) => (await worker.fetch(new Request('https://line.test/voice', { method: 'POST', body: new URLSearchParams({ From: '+15550100', ...more }) }), env)).text();
+  assert.match(await ring(), /<ConversationRelay/);
+  await day.fetch(new Request('https://budget/spend', { method: 'POST', body: '{"minutes":60}' }));
+  assert.match(await ring(), /<Gather numDigits="6"[^>]*action="https:\/\/line\.test\/voice">.*guest code/);
+  assert.match(await ring({ Digits: '111111' }), /call limit for today.*<Hangup\/>/);
+  assert.match(await ring({ Digits: '246810' }), /<ConversationRelay/);
+  delete env.GUEST_CODE;
+  assert.doesNotMatch(await ring(), /guest|<ConversationRelay/);
 });

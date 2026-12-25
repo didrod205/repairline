@@ -38,11 +38,11 @@ export class Budget {
 
     // A call wants to start. `who` is a keyed hash, never a phone number.
     if (path === '/admit') {
-      const ok = open && count('callers', DAILY_CALLS_PER_CALLER);
+      const ok = body.guest || (open && count('callers', DAILY_CALLS_PER_CALLER));
       if (ok) r.calls++;
       await save();
       this.state.waitUntil(this.refreshBalance(r).catch(() => {}));
-      return Response.json({ ok, ai: r.neurons < DAILY_NEURONS });
+      return Response.json({ ok, ai: body.guest || r.neurons < DAILY_NEURONS });
     }
     // A browser asks for a call token.
     if (path === '/web') { const ok = open && count('web', DAILY_WEB_CALLS_PER_VISITOR); await save(); return Response.json({ ok }); }

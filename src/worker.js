@@ -8,7 +8,7 @@ import { Call, priorRequest } from './call.js';
 import { Budget, budget } from './budget.js';
 import { inShort, say } from './lines.js';
 import { spokenDate } from './letter.js';
-import { validSignature, hmac64, relay, spoken, xml, accessToken, callerZone } from './twilio.js';
+import { validSignature, hmac64, relay, spoken, askGuest, xml, accessToken, callerZone } from './twilio.js';
 
 export { Call, Budget };
 
@@ -17,6 +17,7 @@ const call = (env, code) => env.CALLS.get(env.CALLS.idFromName(code), { location
 const refuse = (text, status) => new Response(text, { status });
 const hash = async (env, value) => (await hmac64('SHA-256', env.TWILIO_AUTH_TOKEN || 'dev', value || 'unknown')).slice(0, 16);
 const operator = (env, request) => !!env.ADMIN_KEY && request.headers.get('authorization') === `Bearer ${env.ADMIN_KEY}`;
+const invited = (env, code) => !!env.GUEST_CODE && code === env.GUEST_CODE;
 const visitor = (env, request) => hash(env, request.headers.get('cf-connecting-ip'));
 
 export default {
@@ -52,8 +53,10 @@ export default {
 
 // A call comes in: check the daily limits, reserve a page code, hand the call to ConversationRelay.
 async function answer(url, env, params) {
-  const door = await budget(env, '/admit', { who: await hash(env, params.From) }).catch(() => ({ ok: true, ai: true }));
-  if (!door.ok) return spoken(say('en').busy);
+  // Someone we invited still gets in after the daily limit: on the keypad, or with ?guest= in the link.
+  const guest = invited(env, params.Digits || params.guest);
+  const door = await budget(env, '/admit', { who: await hash(env, params.From), guest }).catch(() => ({ ok: true, ai: true }));
+  if (!door.ok) return env.GUEST_CODE && !params.Digits ? askGuest(url.host, say('en')) : spoken(say('en').busy);
   const web = (params.From || '').startsWith('client:') && /^[a-z0-9]{16}$/.test(params.web || '') ? params.web : null;
   const here = callerZone(params);
   for (let i = 0; i < 12; i++) {
@@ -83,7 +86,10 @@ async function onRequestPage(request, env, code) {
 // "Call from this browser": a short lived token that can only call our own voice webhook.
 async function browserToken(request, env) {
   if (!env.TWILIO_API_SECRET) return refuse('browser calls are not set up', 404);
-  if (!operator(env, request) && !(await budget(env, '/web', { who: await visitor(env, request) })).ok) return refuse('daily limit reached', 429);
+  const who = await visitor(env, request), code = new URL(request.url).searchParams.get('guest');
+  if (lockedOut.has(who)) return refuse('too many wrong codes', 429);
+  if (code && !invited(env, code) && !(await budget(env, '/wrong', { who })).ok) lockedOut.add(who);
+  if (!operator(env, request) && !invited(env, code) && !(await budget(env, '/web', { who })).ok) return refuse('daily limit reached', 429);
   const id = [...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(16).padStart(2, '0')).join('');
   return noStore(Response.json({ id, token: await accessToken(env, `web-${id}`) }));
 }

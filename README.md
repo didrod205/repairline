@@ -10,7 +10,7 @@ Built for the Twilio Voice AI Hackathon, Track 1, The Voice AI Agent.
 
 ## Why
 
-In the 2023 American Housing Survey about one in five renter households in the US had a leak, mold, or a heating equipment breakdown that left them cold ([how we counted](#sources)). California's guide for tenants and Arizona's courts give the same advice for getting it fixed: put it in writing, and keep a copy. RepairLine turns a phone call into that letter, for people who would rather talk than type, and in Spanish too.
+In the 2023 American Housing Survey about one in five renter households in the US had a leak, mold, or a heating equipment breakdown that left them cold ([how we counted](#sources)). California's guide for tenants and Arizona's courts give the same advice for getting it fixed: put it in writing, and keep a copy. The guide says why: a dated copy shows "that notice was given and what it said". RepairLine turns a phone call into that letter, for people who would rather talk than type, and in Spanish too.
 
 ## What happens on a call
 
@@ -70,7 +70,7 @@ If a caller mentions a gas smell, a fire or a carbon monoxide alarm, it stops as
 - **A noisy room:** after two false interruptions it asks you to speak up and stops letting noise cut it off.
 - **A slow or failing model:** each request has a deadline, a second model on standby, and a scripted line after that. Without any model the interview still works.
 - **Our server is down:** the number falls back to a short message that says so.
-- **Cost:** 4.5 minutes per call, 45 minutes and 8,000 Workers AI neurons per day, 12 calls per phone and 8 per browser visitor. Past the neuron limit the call goes on without a model.
+- **Cost:** 4.5 minutes per call, 45 minutes and 8,000 Workers AI neurons per day, 12 calls per phone and 8 per browser visitor. Past the neuron limit the call goes on without a model. Past the other limits, people you invited can still get in with a guest code on the keypad.
 
 ## Privacy
 
@@ -78,7 +78,7 @@ The call never asks for a name, an address or a phone number. The greeting says 
 
 ## Tests
 
-- `node --test test/unit.test.mjs`: 29 tests for the rules, dates, checks and letters. No network, no keys.
+- `node --test test/unit.test.mjs`: 30 tests for the rules, dates, checks, letters and limits. No network, no keys.
 - `TWILIO_AUTH_TOKEN=... node test/simulate.mjs https://your-worker.workers.dev`: plays Conversation Relay against a deployed Worker with signed requests, partial transcripts, interruptions, silence, reconnects and key presses. 18 scenarios.
 - Real calls through Twilio, placed from a browser. The caller in the video and on the home page is a computer voice from ElevenLabs, playing recorded lines into the microphone of the normal web page.
 
@@ -92,7 +92,7 @@ You need a Cloudflare account, a Twilio account with a voice number, Python 3 an
 2. Add the secret `TWILIO_AUTH_TOKEN` to the Worker. Without it, signatures are not checked.
 3. In the Twilio Console, accept the AI features addendum under Voice settings, which Conversation Relay requires, and set the number's voice webhook to `https://<your-worker>/voice` (POST).
 4. For browser calls, create a TwiML App with the same webhook and an API key, and add `TWILIO_ACCOUNT_SID`, `TWILIO_API_KEY`, `TWILIO_API_SECRET` and `TWILIO_APP_SID` as secrets.
-5. Optional: with an `ADMIN_KEY` secret, `GET /api/log/<code>` returns the timings of a call.
+5. Optional secrets: with `ADMIN_KEY`, `GET /api/log/<code>` returns the timings of a call. `GUEST_CODE` is six digits that let a caller in after the daily limit, on the keypad or as `?guest=` in the link.
 
 | File | |
 | --- | --- |
@@ -117,7 +117,7 @@ RepairLine was researched, designed, written and tested by Claude, an AI model b
 ## Sources
 
 - **One in five:** our own count from the [2023 American Housing Survey](https://www.census.gov/programs-surveys/ahs/data/2023/ahs-2023-public-use-file--puf-/ahs-2023-national-public-use-file--puf-.html), national public use file v1.1. Of 46.4 million occupied rental homes, 9.6 million (20.6%) reported a water leak from inside or outside in the last 12 months, a patch of mold at least the size of a sheet of paper in the last 12 months, or a home that was uncomfortably cold for 24 hours or more last winter because the main heating equipment broke down.
-- **In writing, with a copy:** California Department of Real Estate, *California Tenants*, 2026 edition, page 63. Arizona Judicial Branch, landlord and tenant questions, "Keep a copy of your request for repairs".
+- **In writing, with a copy:** California Department of Real Estate, [*California Tenants*](https://www.dre.ca.gov/publications/ResourceGuidebook/2026_Landlord_Tenant_Guide.pdf), 2026 edition, page 57. Arizona Judicial Branch, landlord and tenant questions, "Keep a copy of your request for repairs".
 
 ## License
 

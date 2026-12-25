@@ -16,7 +16,7 @@ const EN = {
   talk: 'The call', agent: 'RepairLine', caller: 'You', cut: '(you cut in)', mycode: 'Your page code', opens: 'Keep it private. It opens this page for 30 days.', edit: 'Edit text', edited: 'Done',
   fill: 'Add your details', fillnote: 'They stay in this browser and are never sent to us.', next: 'Add your name and address', name: 'Your name', addr: 'Your address and unit', lord: 'Landlord or property manager',
   copy: 'Copy letter', copied: 'Copied', print: 'Print or PDF', mail: 'Email it',
-  blanks: 'Your name and address are still blank in the letter.', paste: 'Paste it into an email, a text message, or your tenant portal.',
+  blanks: 'Your name and address are still blank in the letter.', paste: 'Paste it into an email, a text message, or your tenant portal.', paper: 'If you hand it over, ask them to sign and date your copy.',
   again: 'Nobody came to fix it?', againtext: 'Call again about this request. RepairLine remembers it, asks what has happened since, and writes a second dated letter.', recall: 'Call again about this',
   ordial: (c) => `Or dial +1 (505) 594-5432, say you called before, and give the page code ${c}.`,
   newer: 'You called again about this repair', open: (c) => `Open request ${c}`, earlier: 'Earlier requests',
@@ -43,7 +43,7 @@ const ES = {
   talk: 'La llamada', agent: 'RepairLine', caller: 'Usted', cut: '(usted interrumpió)', mycode: 'Su código', opens: 'No lo comparta. Abre esta página por 30 días.', edit: 'Editar texto', edited: 'Listo',
   fill: 'Agregue sus datos', fillnote: 'Se quedan en este navegador y nunca nos llegan.', next: 'Agregar su nombre y dirección', name: 'Su nombre', addr: 'Su dirección y apartamento', lord: 'Dueño o administrador',
   copy: 'Copiar carta', copied: 'Copiada', print: 'Imprimir o PDF', mail: 'Por correo',
-  blanks: 'Su nombre y su dirección todavía están en blanco en la carta.', paste: 'Péguela en un correo, en un mensaje de texto o en el portal del edificio.',
+  blanks: 'Su nombre y su dirección todavía están en blanco en la carta.', paste: 'Péguela en un correo, en un mensaje de texto o en el portal del edificio.', paper: 'Si la entrega en persona, pida que firmen y pongan la fecha en su copia.',
   again: '¿Nadie fue a arreglarlo?', againtext: 'Llame otra vez por esta solicitud. RepairLine la recuerda, pregunta qué ha pasado y escribe una segunda carta con fecha.', recall: 'Llamar otra vez por esto',
   ordial: (c) => `O marque +1 (505) 594-5432, diga que ya llamó antes y dé el código ${c}.`,
   newer: 'Usted llamó otra vez por esta reparación', open: (c) => `Abrir la solicitud ${c}`, earlier: 'Solicitudes anteriores',
@@ -180,7 +180,7 @@ function drawTicket() {
   for (const n of document.querySelectorAll('[data-i]')) if (!n.dataset.busy) n.textContent = w[n.dataset.i];
   $('fill').hidden = $('todo').hidden = face !== 'letter';
   $('fill').classList.toggle('turn', !signed());
-  $('copynote').textContent = signed() ? w.paste : w.blanks;
+  $('copynote').textContent = !signed() ? w.blanks : page.printed ? w.paper : w.paste;
   $('next').textContent = signed() ? $('copy').textContent : w.next;
   editButton.hidden = face !== 'letter';
   editButton.textContent = page.area ? w.edited : w.edit;
@@ -269,14 +269,14 @@ for (const id of ['f-name', 'f-addr', 'f-lord']) $(id).addEventListener('input',
 // On a phone the button at the bottom leads to the form, and is gone once the form is there.
 new IntersectionObserver(([e]) => $('todo').classList.toggle('there', e.isIntersecting || e.boundingClientRect.top < 0)).observe($('fill'));
 $('next').onclick = () => { if (signed()) return $('copy').click(); $('fill').scrollIntoView({ block: 'start' }); $('f-name').focus({ preventScroll: true }); };
-$('print').onclick = () => { doneEditing(); window.print(); };
+$('print').onclick = () => { doneEditing(); window.print(); page.printed = true; drawTicket(); };
 $('mail').onclick = () => {
   doneEditing();
   const text = letterText(), subject = text.match(/^(?:Subject|Asunto): (.*)$/m)?.[1] || page.t.letter.subject;
   location.href = `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(text.replace(/\n/g, '\r\n'))}`;
 };
 $('copy').onclick = async (e) => {
-  doneEditing();
+  doneEditing(); page.printed = false;
   await navigator.clipboard.writeText(letterText());
   const b = e.currentTarget || $('copy');
   b.dataset.busy = 1; b.textContent = page.w.copied; drawTicket();
@@ -307,7 +307,8 @@ const loadSdk = () => (sdk ||= new Promise((ok, no) => {
   document.head.append(s);
 }));
 
-// `again` is the code of the request this call continues.
+// `again` is the code of the request this call continues. `?guest=` in the link lets invited people call after the daily limit.
+const guest = (new URLSearchParams(location.search).get('guest') || '').replace(/\D/g, '');
 async function dial(button, note, again) {
   const label = [...button.childNodes], before = page.code, w = again ? page.w : home;
   const rest = () => { button.disabled = false; delete button.dataset.busy; button.replaceChildren(...label); };
@@ -318,12 +319,12 @@ async function dial(button, note, again) {
     mic.getTracks().forEach((x) => x.stop());
   } catch { return fail(w.noMic); }
   try {
-    const [r] = await Promise.all([fetch('/token', { method: 'POST' }), loadSdk()]);
+    const [r] = await Promise.all([fetch(`/token${guest ? `?guest=${guest}` : ''}`, { method: 'POST' }), loadSdk()]);
     if (r.status === 429) return fail(w.tooMany);
     if (!r.ok) throw new Error('token');
     const { id, token } = await r.json();
     const device = new window.Twilio.Device(token, { codecPreferences: ['opus', 'pcmu'], logLevel: 'error' });
-    const call = line.call = await device.connect({ params: { web: id, tz: Intl.DateTimeFormat().resolvedOptions().timeZone, lang: w === ES ? 'es' : 'en', ...(again ? { again } : {}) } });
+    const call = line.call = await device.connect({ params: { web: id, tz: Intl.DateTimeFormat().resolvedOptions().timeZone, lang: w === ES ? 'es' : 'en', ...(guest && { guest }), ...(again && { again }) } });
     line.since = 0;
     call.on('accept', () => { line.since = Date.now(); });
     call.on('volume', (mic) => { $('lvl').style.width = `${Math.min(100, Math.round(mic * 160))}%`; });
