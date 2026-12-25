@@ -105,7 +105,7 @@ class Sheet {
     this.date.textContent = face === 'notes' ? day(t.created, w, t.tz) : note; // the letter has its own date
     this.boxes.hidden = face !== 'notes';
     this.letter.hidden = face !== 'letter';
-    const known = { ...t.notes, first: t.earlier[0] && day(t.earlier[0].created, w, t.tz) };
+    const known = { ...t.notes, first: t.earlier[0] && day(t.earlier[0].created, w, t.earlier[0].tz || t.tz) };
     for (const f in this.box) {
       const x = this.box[f], v = known[f] || '', carried = t.kind === 'again' && ['problem', 'location', 'first'].includes(f);
       x.h.textContent = w[f];
@@ -207,7 +207,7 @@ function drawAgain(t, w, over) {
   $('newer').hidden = !t.next;
   if (t.next) $('newerlink').replaceChildren(link(t.next, w.open(spaced(t.next))));
   $('earlier').hidden = !t.earlier.length;
-  $('earlierlist').replaceChildren(...t.earlier.map((e) => { const li = el('li'); li.append(link(e.code, `${day(e.created, w, t.tz)}, no. ${spaced(e.code)}`)); return li; }));
+  $('earlierlist').replaceChildren(...t.earlier.map((e) => { const li = el('li'); li.append(link(e.code, `${day(e.created, w, e.tz || t.tz)}, no. ${spaced(e.code)}`)); return li; }));
   $('keep').hidden = !over || t.sample;
   $('keeptext').textContent = w.keep(day(t.created + 30 * DAY, w, t.tz));
 }

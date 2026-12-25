@@ -239,7 +239,11 @@ test('the date is the date where the caller is', () => {
   assert.equal(T.longDate(late, 'en', 'America/Los_Angeles'), 'December 24, 2026');
   assert.equal(T.longDate(late, 'en'), 'December 25, 2026');
   assert.equal(T.exactDate('yesterday', late, 'en', 'America/Los_Angeles'), 'December 23, 2026');
-  assert.equal(T.daysBetween(late, late + 4 * 36e5, 'America/Los_Angeles'), 1); // past midnight
+  const LA = 'America/Los_Angeles', NY = 'America/New_York';
+  assert.equal(T.daysBetween({ created: late, tz: LA }, { created: late + 4 * 36e5, tz: LA }), 1); // past midnight
+  // The date on the first letter stays, wherever the second call comes from.
+  const second = T.buildLetter({ created: late + 36e5, tz: NY, earlier: [{ code: '482157', created: late, tz: LA }] }, { problem: 'The oven is broken', started: 'yesterday' }, null).text;
+  assert.match(second, /^December 25, 2026\n/); assert.match(second, /asked for on December 24, 2026/); assert.match(second, /like this since December 23, 2026/); assert.match(second, /First request: December 24, 2026, yesterday/);
 });
 
 test('tomorrow has a date, and does not last until the second letter', async (t) => {

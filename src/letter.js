@@ -17,7 +17,8 @@ const long = (d, lang) => new Intl.DateTimeFormat(locale(lang), { dateStyle: 'lo
 const HOME = 'America/New_York';
 export const longDate = (ms, lang, tz) => long(dayIn(tz || HOME, ms), lang);
 export const spokenDate = (ms, lang, tz) => new Intl.DateTimeFormat(locale(lang), { month: 'long', day: 'numeric', timeZone: tz || HOME }).format(ms);
-export const daysBetween = (a, b, tz) => Math.round((dayIn(tz || HOME, b) - dayIn(tz || HOME, a)) / DAY);
+// Between two requests. A date that has been on a letter stays, wherever the next call comes from.
+export const daysBetween = (a, b) => Math.max(0, Math.round((dayIn(b.tz || HOME, b.created) - dayIn(a.tz || HOME, a.created)) / DAY));
 
 // The calendar day in a time zone, as a UTC date.
 function dayIn(tz, ms) {
@@ -227,8 +228,8 @@ function plain(notes, w, opening, startedOn) {
 // `t` is the ticket. On a second call `t.earlier` lists the requests before this one, oldest first.
 export function buildLetter(t, notes, body, lang = 'en') {
   const w = TEXT[lang], first = t.earlier[0], { tz } = t;
-  const saidOn = first ? first.created : t.created; // when "last Thursday" was said
-  const startedOn = exactDate(notes.started, saidOn, lang, tz);
+  const said = first || t; // when and where "last Thursday" was said
+  const startedOn = exactDate(notes.started, said.created, lang, said.tz), asked = first && longDate(first.created, lang, first.tz);
   const v = (k) => (notes[k] ? inSentence(notes[k]) : w.blank[k]);
   const what = notes.problem && inShort(notes.problem), about = what && what.split(' ').length <= 12 ? what : notes.location;
   const subject = `${w.title[Math.min(t.earlier.length, 3)]}${t.urgent ? ` ${w.urgent}` : ''}${about ? `: ${about}` : ''}`;
@@ -237,10 +238,10 @@ export function buildLetter(t, notes, body, lang = 'en') {
     subject,
     text: [
       longDate(t.created, lang, tz), '', w.to, w.from, '', `${w.subject}: ${subject}`, '',
-      body || plain(first && !startedOn ? { ...notes, started: undefined } : notes, w, first ? w.openAgain(longDate(first.created, lang, tz)) : w.open, startedOn), '',
+      body || plain(first && !startedOn ? { ...notes, started: undefined } : notes, w, first ? w.openAgain(asked) : w.open, startedOn), '',
       `${w.where}: ${v('location')}`,
-      `${w.since}: ${first && startedOn ? startedOn : since}${first ? (startedOn || !notes.started ? '' : ` (${w.asOf} ${longDate(first.created, lang, tz)})`) : startedOn ? ` (${startedOn})` : ''}`,
-      ...(first ? [`${w.first}: ${longDate(first.created, lang, tz)}, ${w.ago(daysBetween(first.created, t.created, tz))}`] : []),
+      `${w.since}: ${first && startedOn ? startedOn : since}${first ? (startedOn || !notes.started ? '' : ` (${w.asOf} ${asked})`) : startedOn ? ` (${startedOn})` : ''}`,
+      ...(first ? [`${w.first}: ${asked}, ${w.ago(daysBetween(first, t))}`] : []),
       `${w.access}: ${v('access')}${visitDate(notes.access, t.created, lang, tz)}`, '',
       ...(t.safety ? [w.safety[t.safety], ''] : []), ...w.close,
     ].join('\n'),

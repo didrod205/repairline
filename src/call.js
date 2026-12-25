@@ -84,7 +84,7 @@ export class Call extends Phone {
     const t = this.t, { happened, now, ...carried } = prior.notes;
     const reask = !carried.access || soon(carried.access) !== undefined; // "tomorrow" was days ago
     if (reask) delete carried.access;
-    Object.assign(t, { kind: 'again', reask, tz: t.tz || prior.tz, lang: prior.lang, notes: carried, urgent: prior.urgent, earlier: [...prior.earlier, { code: prior.code, created: prior.created }], lastAsk: 'happened', asked: { happened: 1 } });
+    Object.assign(t, { kind: 'again', reask, tz: t.tz || prior.tz, lang: prior.lang, notes: carried, urgent: prior.urgent, earlier: [...prior.earlier, { code: prior.code, created: prior.created, tz: prior.tz }], lastAsk: 'happened', asked: { happened: 1 } });
     this.before = null;
     this.early = null;
   }
@@ -158,7 +158,7 @@ export class Call extends Phone {
     this.log('code', prior ? 'found' : 'not found');
     if (prior) {
       this.continueFrom(prior);
-      this.speak(say(t.lang).found(spokenDate(prior.created, t.lang, t.tz), inShort(prior.notes.problem)));
+      this.speak(say(t.lang).found(spokenDate(prior.created, t.lang, prior.tz), inShort(prior.notes.problem)));
     } else {
       t.lastAsk = t.lookups > 2 ? 'problem' : 'code';
       this.speak(t.lookups > 2 ? L.notFound : L.codeAgain);
@@ -454,15 +454,15 @@ export class Call extends Phone {
   // Landlords get English. A Spanish call keeps Spanish notes and gets them translated here. Until
   // that has worked there is one letter, in Spanish: better than one that is half and half.
   draft() {
-    const t = this.t, { kind, notes, tz } = t, mine = ++this.draftNo, spanish = t.lang === 'es';
+    const t = this.t, { kind, notes } = t, mine = ++this.draftNo, spanish = t.lang === 'es';
     t.letter = buildLetter(t, notes, null, spanish ? 'es' : 'en');
     t.es = null;
     if (!t.ai || (!spanish && (t.safety || !enough(notes)))) return; // little to say: keep it literal
-    const first = t.earlier[0]?.created;
+    const first = t.earlier[0], said = first || t;
     const callerWords = t.transcript.filter((x) => x.role === 'caller').map((x) => x.text).join('\n');
-    const dated = (lang) => exactDate(notes.started, first || t.created, lang, tz);
-    const startedOn = dated('en'), firstAsked = first && longDate(first, 'en', tz);
-    const source = [facts(notes), callerWords, startedOn, firstAsked, dated('es'), first && longDate(first, 'es', tz)].filter(Boolean).join(' ');
+    const dated = (lang) => exactDate(notes.started, said.created, lang, said.tz);
+    const startedOn = dated('en'), firstAsked = first && longDate(first.created, 'en', first.tz);
+    const source = [facts(notes), callerWords, startedOn, firstAsked, dated('es'), first && longDate(first.created, 'es', first.tz)].filter(Boolean).join(' ');
     this.state.waitUntil(writeLetter(this.env, { kind, lang: t.lang, notes, firstAsked, callerWords, you: meansLandlord(notes) }, this.spend).then((w) => {
       if (!w || mine !== this.draftNo) return;
       const english = { ...notes };

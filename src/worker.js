@@ -65,7 +65,7 @@ async function answer(url, env, params) {
     // "Call again about this request" on an earlier page.
     const prior = web && CODE.test(params.again || '') && params.again !== code ? await priorRequest(env, params.again, code) : null;
     const lang = prior?.lang || (web && params.lang === 'es' ? 'es' : 'en'), L = say(lang), tz = here || prior?.tz;
-    const greeting = prior ? L.welcomeBack(spokenDate(prior.created, lang, tz), inShort(prior.notes.problem)) : L.greeting(web ? null : code);
+    const greeting = prior ? L.welcomeBack(spokenDate(prior.created, lang, prior.tz), inShort(prior.notes.problem)) : L.greeting(web ? null : code);
     const r = await call(env, code).fetch('https://call/init', { method: 'POST', body: JSON.stringify({ code, web, ai: door.ai, tz, lang, greeting, prior }) });
     if (r.status !== 200) continue; // code in use
     if (web) await budget(env, '/link', { id: web, code });
