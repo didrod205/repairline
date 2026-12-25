@@ -27,7 +27,7 @@ export const HOME_HTML = `<!doctype html><html lang="en"><head><meta charset="ut
 <main>
 <div class="card"><h1>Call, describe the problem, get the letter.</h1>
 <p>RepairLine is a phone agent for tenants. Call the number below and describe what is broken in your own words. The agent asks short follow up questions, and while you talk it fills in a dated, written repair request you can send to your landlord. At the start of the call it reads you a 4 digit page code. Enter it here to watch the request fill in live.</p>
-<p><b>Phone number:</b> <span class="muted">TODO (added after the Twilio number is set up)</span></p>
+<p><b>Phone number:</b> <span class="muted">+1 505 594 5432 (US number, final line test in progress)</span></p>
 <form onsubmit="event.preventDefault();var c=document.getElementById('c').value.trim();if(/^\\d{4}$/.test(c))location.href='/t/'+c;">
 <input id="c" inputmode="numeric" maxlength="4" placeholder="0000" aria-label="Page code"> <button class="primary">Open</button></form></div>
 <div class="card"><h2>Privacy</h2><p>The agent never asks for your name, address, or phone number, and the page does not store your phone number. Each page is deleted 24 hours after the call. RepairLine is not legal advice.</p></div>

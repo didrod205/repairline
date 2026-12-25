@@ -15,6 +15,10 @@ const NEURONS_PER_M_OUT = 204805;
 const TICKET_TTL_MS = 24 * 60 * 60 * 1000;
 const MAX_USER_TURNS = 7;
 const SILENCE_MS = 7000;
+// Phone cost guards. A normal call takes about 1 to 2 minutes, so these only stop runaway use.
+const CALL_WRAP_MS = 4.5 * 60 * 1000; // start wrapping up
+const DAILY_CALL_MINUTES = 45;
+const DAILY_CALLS_PER_CALLER = 12;
 
 const FIELDS = ['problem', 'location', 'started', 'impact', 'access'];
 const FIELD_QUESTIONS = {
@@ -29,8 +33,8 @@ const FIELD_QUESTIONS = {
 // gas: nyc.gov/site/hpd/services-and-information/gas.page , puc.pa.gov/pipeline-safety/gas-emergencies
 const GAS_RE = /\b(smell(s|ing)? (of )?gas|gas (smell|leak|odor|odour)|rotten eggs?)\b/i;
 const FIRE_RE = /\b(on fire|there'?s a fire|flames?|burning smell|smoke (is )?coming)\b/i;
-const GAS_SAY = 'That could be a gas leak. Please hang up now, leave the building, and call nine one one from outside, away from the smell. I saved what you told me.';
-const FIRE_SAY = 'If there is a fire, please hang up, leave the building now, and call nine one one from outside. I saved what you told me.';
+const GAS_SAY = 'That could be a gas leak. Please leave the building now, and call nine one one from outside, away from the smell. I saved what you told me. Hang up and go now.';
+const FIRE_SAY = 'If there is a fire, please leave the building now, and call nine one one from outside. I saved what you told me. Hang up and go now.';
 
 export default {
   async fetch(request, env, ctx) {
@@ -60,11 +64,20 @@ export default {
     if (path === '/' || path === '/index.html') return html(HOME_HTML);
     if (path === '/health') {
       const b = await (await env.BUDGET.get(env.BUDGET.idFromName('global')).fetch('https://do/check')).json();
-      return json({ ok: true, model: MODEL, neuronsUsedToday: Math.round(b.used), dailyCap: DAILY_NEURON_CAP });
+      return json({ ok: true, model: MODEL, neuronsUsedToday: Math.round(b.used), dailyCap: DAILY_NEURON_CAP, callsToday: b.calls, callMinutesToday: Math.round(b.minutes * 10) / 10 });
     }
     return new Response('Not found', { status: 404 });
   },
 };
+
+const budget = (env) => env.BUDGET.get(env.BUDGET.idFromName('global'));
+
+async function callerKey(env, from) {
+  if (!from) return 'unknown';
+  const k = await crypto.subtle.importKey('raw', new TextEncoder().encode(env.TWILIO_AUTH_TOKEN || 'dev'), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const d = await crypto.subtle.sign('HMAC', k, new TextEncoder().encode(from));
+  return btoa(String.fromCharCode(...new Uint8Array(d))).slice(0, 16);
+}
 
 async function handleVoice(request, env, url) {
   let params = {};
@@ -76,8 +89,13 @@ async function handleVoice(request, env, url) {
     const ok = await validTwilioSignature(env.TWILIO_AUTH_TOKEN, request.url, params, request.headers.get('X-Twilio-Signature'));
     if (!ok) return new Response('bad signature', { status: 403 });
   }
+  // Daily limits, so nobody can drain the phone balance. The caller number is only used as a
+  // keyed one way hash that is dropped at the end of the UTC day.
+  const who = await callerKey(env, params.From);
+  const adm = await (await budget(env).fetch('https://do/admit', { method: 'POST', body: who })).json().catch(() => ({ ok: true }));
+  if (!adm.ok) return xml('<?xml version="1.0" encoding="UTF-8"?><Response><Say>RepairLine has reached its call limit for today. Please try again tomorrow. Goodbye.</Say></Response>');
   // Reserve a fresh 4 digit page code for this call.
-  const greetFor = (c) => `Hi, this is RepairLine. I will turn what you tell me into a written repair request for your landlord. Your page code is ${c.split('').join(', ')}. So, what needs fixing?`;
+  const greetFor = (c) => `Hi, this is RepairLine, an AI assistant. If you stay on the line, I will transcribe what you say and turn it into a repair request for your landlord. Your page code is ${c.split('').join(', ')}. So, what needs fixing?`;
   let code = null;
   for (let i = 0; i < 12 && !code; i++) {
     const c = String(1000 + Math.floor(Math.random() * 9000));
@@ -90,7 +108,7 @@ async function handleVoice(request, env, url) {
   const twiml = `<?xml version="1.0" encoding="UTF-8"?>
 <Response>
   <Connect>
-    <ConversationRelay url="${escXml(wss)}" welcomeGreeting="${escXml(greeting)}" welcomeGreetingInterruptible="none" language="en-US" interruptible="any" interruptSensitivity="medium" ignoreBackchannel="true" echoPromptFiltering="true" speechTimeout="800" applicationReconnect="true" dtmfDetection="true" hints="leak,faucet,mold,heater,radiator,landlord,outlet,ceiling,toilet,dishwasher">
+    <ConversationRelay url="${escXml(wss)}" welcomeGreeting="${escXml(greeting)}" welcomeGreetingInterruptible="none" language="en-US" interruptible="any" interruptSensitivity="medium" ignoreBackchannel="true" echoPromptFiltering="true" speechTimeout="800" applicationReconnect="true" dtmfDetection="true" events="speaker-events" hints="leak,faucet,mold,heater,radiator,landlord,outlet,ceiling,toilet,dishwasher">
       <Parameter name="code" value="${code}"/>
     </ConversationRelay>
   </Connect>
@@ -143,7 +161,7 @@ export class Call {
       server.addEventListener('message', (ev) => this.onMessage(ev.data).catch((e) => this.log('error', String(e))));
       server.addEventListener('close', (ev) => {
         if (this.ws !== server) return; // an old socket closing after a reconnect
-        this.ws = null; this.clearSilence();
+        this.ws = null; this.clearSilence(); this.stopClock();
         if (this.t) { this.t.live = false; this.log('ws-close', `socket closed (code ${ev.code})`); this.save(); }
       });
       return new Response(null, { status: 101, webSocket: client });
@@ -194,15 +212,50 @@ export class Call {
       t.ending = true;
       this.say(`I will save what we have. Your page code is ${t.code.split('').join(', ')}. Goodbye.`);
       this.clearSilence();
-      setTimeout(() => this.send({ type: 'end', handoffData: JSON.stringify({ reason: 'caller silent' }) }), 8000);
+      this.endAfterSpeech('caller silent', 14);
     }
+    await this.save();
+  }
+
+  // Ends the call once the goodbye has been spoken: on the agentSpeaking "off" event, or
+  // after an estimate if that event never comes.
+  endAfterSpeech(reason, words) {
+    this.endReason = reason;
+    if (this.endTimer) clearTimeout(this.endTimer);
+    this.endTimer = setTimeout(() => this.endNow(), 3000 + words * 420);
+  }
+  endNow() {
+    if (!this.endReason) return;
+    const reason = this.endReason; this.endReason = null;
+    clearTimeout(this.endTimer);
+    this.send({ type: 'end', handoffData: JSON.stringify({ reason }) });
+  }
+  startClock() {
+    if (this.wrapTimer) return;
+    this.wrapTimer = setTimeout(() => this.wrapUp().catch(() => {}), CALL_WRAP_MS);
+  }
+  stopClock() {
+    clearTimeout(this.wrapTimer); this.wrapTimer = null;
+    if (this.t && this.t.callStarted && !this.t.counted) {
+      this.t.counted = true;
+      budget(this.env).fetch('https://do/minutes', { method: 'POST', body: String((Date.now() - this.t.callStarted) / 60000) }).catch(() => {});
+    }
+  }
+  async wrapUp() {
+    const t = this.t;
+    if (!t || !this.ws || t.ending) return;
+    this.buildLetter(); t.done = true; t.ending = true;
+    this.log('limit', 'call length limit reached, saving and ending');
+    this.clearSilence();
+    const text = `We are at the time limit for one call. I saved your request. Your page code is ${t.code.split('').join(', ')}. Goodbye.`;
+    this.say(text); this.endAfterSpeech('time limit', text.split(' ').length);
     await this.save();
   }
 
   say(text, opts = {}) {
     // Send the reply sentence by sentence so speech starts as early as possible.
     const parts = text.match(/[^.!?]+[.!?]*\s*/g) || [text];
-    parts.forEach((p, i) => this.send({ type: 'text', token: p, last: i === parts.length - 1 }));
+    parts.forEach((p, i) => this.send({ type: 'text', token: p, last: i === parts.length - 1, ...opts }));
     this.t.transcript.push({ role: 'agent', text, at: Date.now() });
   }
 
@@ -212,8 +265,17 @@ export class Call {
     try { msg = JSON.parse(raw); } catch { return; }
     const t = this.t;
     if (['prompt', 'interrupt', 'dtmf'].includes(msg.type)) { this.clearSilence(); t.silenceCount = 0; }
+    if (msg.type === 'info') {
+      // events="speaker-events": exact start and end of speech on the line.
+      if (msg.name === 'agentSpeaking' && msg.value === 'off') {
+        if (this.endReason) setTimeout(() => this.endNow(), 400);
+        else if (!t.ending) this.armSilence('');
+      } else if (msg.name === 'agentSpeaking' || msg.name === 'clientSpeaking') this.clearSilence();
+      return;
+    }
     if (msg.type === 'setup') {
       t.live = true;
+      this.startClock();
       if (msg.connectionType === 'reconnect') {
         // applicationReconnect: same call, new socket. State lives in this Durable Object
         // (keyed by the page code in the URL), so the conversation simply continues.
@@ -271,7 +333,11 @@ export class Call {
       t.fields.problem = t.fields.problem || userText;
       t.urgent = true;
       this.buildLetter();
-      this.say(t.safety === 'gas' ? GAS_SAY : FIRE_SAY);
+      // The safety line cannot be interrupted, and the call ends right after it so the
+      // caller is not kept on the phone indoors.
+      this.say(t.safety === 'gas' ? GAS_SAY : FIRE_SAY, { interruptible: false });
+      t.ending = true; this.clearSilence();
+      this.endAfterSpeech('safety', GAS_SAY.split(' ').length);
       this.log('safety', `${t.safety} keywords detected, safety script used, no AI call`);
       await this.save();
       return;
@@ -309,7 +375,7 @@ export class Call {
       t.ending = true;
       this.log('end', 'caller finished, ending call');
       await this.save();
-      setTimeout(() => this.send({ type: 'end', handoffData: JSON.stringify({ reason: 'caller finished' }) }), 7000);
+      this.endAfterSpeech('caller finished', (out.say || '').split(' ').length);
       return;
     }
     if (shouldFinish) {
@@ -475,12 +541,23 @@ export class Budget {
     const url = new URL(request.url);
     let rec = (await this.state.storage.get('rec')) || { day, used: 0 };
     if (rec.day !== day) rec = { day, used: 0 };
+    rec.calls ||= 0; rec.minutes ||= 0; rec.callers ||= {};
+    if (url.pathname === '/admit') {
+      const who = await request.text();
+      const ok = rec.minutes < DAILY_CALL_MINUTES && (rec.callers[who] || 0) < DAILY_CALLS_PER_CALLER;
+      if (ok) { rec.calls++; rec.callers[who] = (rec.callers[who] || 0) + 1; await this.state.storage.put('rec', rec); }
+      return json({ ok });
+    }
+    if (url.pathname === '/minutes') {
+      rec.minutes += parseFloat(await request.text()) || 0;
+      await this.state.storage.put('rec', rec);
+    }
     if (url.pathname === '/add') {
       const n = parseFloat(await request.text()) || 0;
       rec.used += n;
       await this.state.storage.put('rec', rec);
     }
-    return json(rec);
+    return json({ day: rec.day, used: rec.used, calls: rec.calls, minutes: rec.minutes });
   }
 }
 

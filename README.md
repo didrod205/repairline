@@ -8,7 +8,7 @@ Built for the Twilio Voice AI Hackathon (Track 1: The Voice AI Agent).
 
 ## Try it
 
-- Phone number: **TODO** (US number, added once the Twilio number is connected)
+- Phone number: **+1 505 594 5432** (US number, final line test in progress, no real call has been completed yet)
 - Live page: https://voice-agent-hack.gdode2080.workers.dev
 
 1. Call the number. RepairLine reads you a 4 digit page code.
@@ -22,8 +22,9 @@ Press `#` at any time to finish right away. You can interrupt the agent while it
 
 - **It produces a real artifact during the call.** The result is a written, dated request, not just a conversation.
 - **Live page.** The caller (or a helper on a laptop) watches the request fill in while talking.
-- **Safety first, without the AI.** If the caller mentions a gas smell or fire, a fixed safety message is spoken immediately (no model call): hang up, leave the building, call 911 from outside. Wording follows public guidance from NYC HPD (https://www.nyc.gov/site/hpd/services-and-information/gas.page) and the Pennsylvania PUC (https://www.puc.pa.gov/pipeline-safety/gas-emergencies).
-- **No personal data.** The agent never asks for a name, address, or phone number, the caller's number is never stored, and each page is deleted 24 hours after the call. The letter keeps `[Your name]` and `[Your address]` blanks for the caller to fill in.
+- **Safety first, without the AI.** If the caller mentions a gas smell or fire, a fixed safety message is spoken immediately (no model call): leave the building, call 911 from outside. The message cannot be interrupted and the call ends right after it. Wording follows public guidance from NYC HPD (https://www.nyc.gov/site/hpd/services-and-information/gas.page) and the Pennsylvania PUC (https://www.puc.pa.gov/pipeline-safety/gas-emergencies).
+- **No personal data.** The agent never asks for a name, address, or phone number, the caller's number is never stored in readable form, and each page is deleted 24 hours after the call. The letter keeps `[Your name]` and `[Your address]` blanks for the caller to fill in.
+- **Says what it is.** The greeting tells the caller that they are talking to an AI assistant and that what they say is transcribed.
 - **No legal advice.** The agent is told never to state laws, rights, deadlines, or prices.
 
 ## How it works
@@ -69,12 +70,13 @@ All values below come from the `<ConversationRelay>` reference (https://www.twil
 | `interruptSensitivity` | `medium` | fewer false barge-ins on noisy lines (default is `high`) |
 | `applicationReconnect` | `true` | if the WebSocket drops, Twilio keeps the call, reconnects and replays buffered events |
 | `welcomeGreetingInterruptible` | `none` | the caller always hears the page code |
+| `events` | `speaker-events` | exact start and end of speech, used for the silence timer and for ending the call after the goodbye |
 | `dtmfDetection` | `true` | `#` finishes the request right away |
 
 ### Reconnects and silence
 
 - **Reconnect.** All call state lives in a Durable Object keyed by the page code in the WebSocket URL. When Twilio reconnects and sends `setup` with `connectionType: "reconnect"`, the new socket attaches to the same object and the conversation continues where it stopped. `test/fake_call.mjs ... reconnect` drops the socket mid-call and checks this.
-- **Silence.** ConversationRelay sends nothing while the caller is silent, so RepairLine runs its own timer after each reply (7 s plus an estimate of the reply's speaking time). First it asks "Are you still there?", the second time it saves what it has, repeats the page code and ends the call.
+- **Silence.** ConversationRelay sends nothing while the caller is silent, so RepairLine runs its own timer after each reply (7 s plus an estimate of the reply's speaking time). The timer starts when ConversationRelay reports that the agent stopped speaking (`events="speaker-events"`), with the estimate as a fallback. First it asks "Are you still there?", the second time it saves what it has, repeats the page code and ends the call.
 
 ### Not asking twice
 
@@ -85,9 +87,11 @@ Three layers keep the agent from asking for something it already heard:
 
 ### Twilio signature check
 
-If the Worker has a `TWILIO_AUTH_TOKEN` secret, `/voice` and the `/ws` handshake require a valid `X-Twilio-Signature` (HMAC-SHA1 of the URL plus sorted POST parameters, compared in constant time). The WebSocket URL is checked in both its `wss://` and `https://` form. Tested with a temporary test token: unsigned and wrongly signed webhooks got 403, a correctly signed call went through end to end.
+The deployed Worker has the account's auth token as a `TWILIO_AUTH_TOKEN` secret, so `/voice` and the `/ws` handshake require a valid `X-Twilio-Signature` (HMAC-SHA1 of the URL plus sorted POST parameters, compared in constant time). The WebSocket URL is checked in both its `wss://` and `https://` form. Checked against the deployed Worker: an unsigned webhook gets 403, and a correctly signed simulated call goes through end to end.
 
 ### Cost guard
+
+A single call wraps up after 4.5 minutes, the line takes up to 45 call minutes a day, and one caller can call 12 times a day. A normal call is expected to take one to two minutes. The caller's number is only used as a keyed one way hash for that counter, and the counter resets every UTC day.
 
 Workers AI includes 10,000 neurons per day for free (https://developers.cloudflare.com/workers-ai/platform/pricing/). The Budget Durable Object adds up usage from the token counts and stops calling the model at 8,000 neurons per day. After that, RepairLine switches to a scripted interview with the same five questions, so the line keeps working at no cost.
 
