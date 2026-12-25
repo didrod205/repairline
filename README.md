@@ -77,7 +77,7 @@ If a caller mentions a gas smell, a fire or a carbon monoxide alarm, it stops as
 
 ## Privacy
 
-The call never asks for a name, an address or a phone number. The greeting says it is an AI and that it transcribes the call. RepairLine does not record audio. The transcript is deleted after 24 hours, and the page after 30 days or as soon as the caller presses delete. Only our own sample request stays. The number a call comes from is only used as a keyed hash, for the daily limit.
+The call never asks for a name, an address or a phone number. The greeting says it is an AI and that it transcribes the call. RepairLine does not record audio. The transcript is deleted after 24 hours, and the page after 30 days or as soon as the caller presses delete. Only our own sample request stays. The number a call comes from is only used as a keyed hash, for the daily limit, and the state it belongs to sets the date on the letter.
 
 ## Tests
 
