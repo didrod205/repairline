@@ -1,5 +1,5 @@
 // Turns the notes into the letter. A model writes one paragraph, code checks it and builds the rest.
-import { calm, feels, grounded, inSentence, inShort, loaded, sinceLabel, sinceWhen, stems, whenPattern, whole, withoutWhen } from './lines.js';
+import { calm, feels, grounded, inSentence, inShort, loaded, sinceLabel, sinceWhen, stems, toYou, whenPattern, whole, withoutWhen } from './lines.js';
 
 const DAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
 const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
@@ -155,11 +155,11 @@ function onlyNew(text, source) {
 }
 
 // Checks a spoken summary of the notes. Sentences about a note we do not have are dropped, and a
-// summary with a day, a number or too many words of its own is refused. So is one that says "we"
-// where it should say "you".
+// summary with a day, a number or too many words of its own is refused. In English
+// "we are cold" becomes "you are cold", in Spanish a summary that says "we" is refused.
 const SELF = whole("i|i'm|i've|we|we're|we've|my|our|yo|tengo|tenemos|puedo|podemos|estoy|estamos|mis?|nuestr[oa]s?|nos");
 export function faithful(text, notes) {
-  const s = calm(text || '', facts(notes)).split(/(?<=[.!?])\s+/).filter((x) => notes.access || !/\b(can|could) (still )?come\b|\bpueden? (ir|venir|pasar)\b/i.test(x)).join(' ');
+  const s = toYou(calm(text || '', facts(notes))).split(/(?<=[.!?])\s+/).filter((x) => notes.access || !/\b(can|could) (still )?come\b|\bpueden? (ir|venir|pasar)\b/i.test(x)).join(' ');
   return s && !SELF.test(s) && !invented(s, facts(notes)) && grounded(s, facts(notes), 0.5) ? s : null;
 }
 

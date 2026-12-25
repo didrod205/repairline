@@ -250,6 +250,7 @@ test('the letter keeps only what the caller said', () => {
   assert.equal(T.checked(`${open} By law you must fix this.`, said), null); // legal claim
   assert.equal(T.faithful('La estufa no enciende. Tenemos que comprar comida afuera.', { problem: 'la estufa no enciende', impact: 'tenemos que comprar comida afuera' }), null);
   assert.ok(T.faithful('Your stove does not turn on. You have to buy food outside.', { problem: 'the stove does not turn on', impact: 'we have to buy food outside' }));
+  assert.equal(T.faithful("Nobody came. Still no heat, and now we're all sleeping in one room.", { happened: 'nobody came', now: "Still no heat. And now we're all sleeping in one room." }), "Nobody came. Still no heat, and now you're all sleeping in one room.");
   assert.equal(T.faithful('Your sink has been leaking since Friday.', { problem: 'sink is leaking', started: 'last Thursday' }), null);
 });
 
