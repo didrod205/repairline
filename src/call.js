@@ -433,7 +433,10 @@ export class Call extends Phone {
   // They talked over our goodbye. "Perfect, thanks" needs no answer, "wait, it was Wednesday" does.
   reopen(text) {
     const last = this.t.transcript.findLast((x) => x.role === 'caller');
-    if (this.t.safety && last && key(text).startsWith(key(last.text))) { last.text = text; return false; } // the rest of the sentence we cut into
+    if (this.t.safety && last && key(text).startsWith(key(last.text))) { // the rest of the sentence we cut into, if they finished it
+      if (/[.!?]$/.test(text)) last.text = text;
+      return false;
+    }
     if (this.cutAfter === undefined) return false;
     if (this.t.safety || closing(text)) {
       if (last) last.text = join(key(text).startsWith(key(last.text.split(' ').at(-1))) ? last.text.replace(/ ?\S+$/, '') : last.text, text).trim(); // "Yes. Per" "Perfect, thank you."
@@ -449,7 +452,7 @@ export class Call extends Phone {
   async emergency(kind, text) {
     const t = this.t, main = t.kind === 'again' ? 'now' : 'problem', had = { ...t.notes };
     t.safety = kind; t.urgent = true; t.stage = 'done';
-    t.notes[main] ||= text;
+    t.notes[main] ||= ownWords(text) || text;
     if (room(text)) t.notes.location ||= room(text);
     if (t.lang === 'en') t.notes.problem = withThe(t.notes.problem);
     this.log('safety', `${kind}: fixed message, no model`);
@@ -462,7 +465,7 @@ export class Call extends Phone {
   async afterwards(text, main, had) {
     const t = this.t, said = t.transcript.findLast((x) => x.role === 'caller').text;
     if (key(said).startsWith(key(text))) text = said;
-    if (!had[main]) t.notes[main] = text;
+    if (!had[main]) t.notes[main] = ownWords(text) || text;
     if (room(text)) t.notes.location ||= room(text);
     const tidy = t.ai ? await takeNotes(this.env, { kind: t.kind, about: inShort(t.notes.problem), lang: t.lang, notes: {}, agent: '', caller: text }, this.spend) : null;
     for (const f of keysOf(t.kind)) if (!had[f] && tidy?.notes[f] && grounded(tidy.notes[f], text) && !/\bnow\b|ahora/i.test(f === 'started' && tidy.notes[f])) t.notes[f] = tidy.notes[f];

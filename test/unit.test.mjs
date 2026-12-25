@@ -385,7 +385,8 @@ test('gas does not wait for the end of the sentence', async (t) => {
   await hears('Hi. I smell'); t.mock.timers.tick(200); await hears('Hi. I smell gas in my kitchen'); t.mock.timers.tick(200);
   assert.equal(said('agent').length, 1); // still talking
   t.mock.timers.tick(100); await Promise.resolve(); await Promise.resolve();
-  assert.match(said('agent')[1], /leave the building/); assert.equal(call.t.safety, 'gas');
+  assert.match(said('agent')[1], /leave the building/); assert.equal(call.t.safety, 'gas'); assert.equal(call.t.notes.problem, 'I smell gas in my kitchen');
+  await says('Hi. I smell gas in my kitchen. Like'); assert.deepEqual(said('caller'), ['Hi. I smell gas in my kitchen']);
   await says('Hi. I smell gas in my kitchen. Like rotten eggs.');
   t.mock.timers.tick(1200); await new Promise((ok) => setImmediate(ok));
   assert.deepEqual(said('caller'), ['Hi. I smell gas in my kitchen. Like rotten eggs.']); assert.equal(said('agent').length, 2);
