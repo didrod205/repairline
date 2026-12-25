@@ -34,7 +34,7 @@ In the 2023 American Housing Survey about one in five renter households in the U
 
 RepairLine starts on its answer before the caller has finished. Conversation Relay sends partial transcripts, and when one holds still for a quarter of a second the notes and the next line are prepared. If the caller goes on, that work is thrown away. If not, the reply is ready when the final transcript arrives.
 
-Measured in the recordings of 6 browser calls placed from Seoul to Twilio in the US, 30 turns, from the end of the caller's voice to the start of RepairLine's: **median 1.15 seconds**, fastest 0.94, slowest 2.10.
+Measured in the recordings of 6 first calls, placed from a browser in Seoul to Twilio in the US, 30 turns, from the end of the caller's voice to the start of RepairLine's: **median 1.15 seconds**, fastest 0.94, slowest 2.10. After "What has happened since then?", in the second call, it waits longer on purpose, because people pause in the middle of a story: about 2 seconds in 4 calls.
 
 ### The AI listens and words things, code decides
 
