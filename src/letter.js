@@ -51,6 +51,14 @@ export function exactDate(started, ms, lang, tz) {
   return long(new Date(+today - back * DAY), lang);
 }
 
+// "Tomorrow afternoon" needs its date too. And on a second call, days later, it is over.
+const SOON = [[/\btomorrow\b/i, 1], [/\b(?:today|tonight|this (?:morning|afternoon|evening))\b/i, 0], [/(?:^|, |a partir de |desde )mañana(?!\p{L})/iu, 1], [whole('hoy|esta (?:mañana|tarde|noche)'), 0]];
+export const soon = (access) => SOON.find(([re]) => re.test(access || ''))?.[1];
+function visitDate(access, ms, lang, tz) {
+  const days = soon(access), today = dayIn(tz || HOME, ms);
+  return days === undefined || (!tz && +today !== +dayIn('America/Los_Angeles', ms)) ? '' : ` (${long(new Date(+today + days * DAY), lang)})`;
+}
+
 // ---- checking what a model wrote ----------------------------------------------------------
 export const facts = (notes) => Object.keys(notes).sort().map((k) => notes[k]).filter(Boolean).join(' ');
 // With only one or two notes a model has to pad. The notes themselves read better.
@@ -233,7 +241,7 @@ export function buildLetter(t, notes, body, lang = 'en') {
       `${w.where}: ${v('location')}`,
       `${w.since}: ${first && startedOn ? startedOn : since}${first ? (startedOn || !notes.started ? '' : ` (${w.asOf} ${longDate(first.created, lang, tz)})`) : startedOn ? ` (${startedOn})` : ''}`,
       ...(first ? [`${w.first}: ${longDate(first.created, lang, tz)}, ${w.ago(daysBetween(first.created, t.created, tz))}`] : []),
-      `${w.access}: ${v('access')}`, '',
+      `${w.access}: ${v('access')}${visitDate(notes.access, t.created, lang, tz)}`, '',
       ...(t.safety ? [w.safety[t.safety], ''] : []), ...w.close,
     ].join('\n'),
   };

@@ -21,6 +21,7 @@ test('emergencies stop the interview, look-alikes do not', () => each(L.safetyKi
 test('the language follows the words, not only the label', () => {
   assert.equal(L.pickLang('en', 'es', 'Hola, la estufa no prende'), 'es');
   assert.equal(L.pickLang('en', 'en', 'desde el lunes'), 'es');
+  assert.equal(L.pickLang('en', 'en', 'Hola.'), 'es');
   assert.equal(L.pickLang('en', 'es', 'Tuesday'), 'en');
   assert.equal(L.pickLang('es', 'en', 'okay'), 'es');
   assert.equal(L.pickLang('es', 'en', 'can we do this in English, it is easier for my husband'), 'en');
@@ -210,6 +211,7 @@ test('a promised day does not get lost in the letter', () => {
 test('nobody turns the volume up but the caller', () => {
   assert.equal(L.calm('The shower drips too much', 'well, my shower drips too'), 'The shower drips');
   assert.equal(L.calm('It is too much for us', "it's too much for us"), 'It is too much for us');
+  assert.equal(L.calm('Someone can come any day after Four pm. Two rooms are wet.', ''), 'Someone can come any day after four pm. Two rooms are wet.');
   const open = 'I am writing to ask for a repair at my home.', said = 'my heater stopped working, the kids are cold';
   assert.equal(T.checked(`${open} The heater has completely stopped working. The kids are extremely cold.`, said, { problem: 'The heater stopped working' }), `${open} The heater has stopped working. The kids are cold.`);
   assert.equal(T.checked(`${open} The dangerous heater violates my rights. The kids are cold.`, `${said} rights`, { problem: 'The heater stopped working' }), `${open} The heater stopped working. The kids are cold.`);
@@ -238,6 +240,21 @@ test('the date is the date where the caller is', () => {
   assert.equal(T.longDate(late, 'en'), 'December 25, 2026');
   assert.equal(T.exactDate('yesterday', late, 'en', 'America/Los_Angeles'), 'December 23, 2026');
   assert.equal(T.daysBetween(late, late + 4 * 36e5, 'America/Los_Angeles'), 1); // past midnight
+});
+
+test('tomorrow has a date, and does not last until the second letter', async (t) => {
+  each(T.soon, [['tomorrow afternoon', 1], ['mañana en la tarde', 1], ['tonight', 0], ['weekday mornings', undefined], ['por la mañana', undefined], ['cualquier día en la mañana', undefined], [undefined, undefined]]);
+  const letter = (access, lang) => T.buildLetter({ created: DEC24, tz: 'America/Los_Angeles', earlier: [] }, { problem: 'The oven is broken', access }, null, lang).text;
+  assert.match(letter('Tomorrow afternoon'), /visit: tomorrow afternoon \(December 25, 2026\)\n/); assert.match(letter('any morning'), /visit: any morning\n/); assert.match(letter('mañana en la tarde', 'es'), /visita: mañana en la tarde \(25 de diciembre de 2026\)\n/);
+  const prior = (access) => ({ code: '482157', created: DEC24, tz: 'America/Los_Angeles', lang: 'en', notes: { problem: 'The oven is broken', location: 'kitchen', access }, urgent: false, earlier: [] });
+  const stale = await onTheLine(t, { prior: prior('tomorrow afternoon') }); for (const x of ['Nobody came.', 'It is the same.']) await stale.says(x);
+  assert.match(stale.said('agent').at(-1), /What days and times/); await stale.says('Any evening.'); assert.match(stale.said('agent').at(-1), /any evening\. Did I get that right/);
+});
+
+test('a visit time that still holds is not asked again', async (t) => {
+  const { says, said } = await onTheLine(t, { prior: { code: '482157', created: DEC24, tz: 'America/Los_Angeles', lang: 'en', notes: { problem: 'The oven is broken', location: 'kitchen', access: 'any day after 4 pm' }, urgent: false, earlier: [] } });
+  for (const x of ['Nobody came.', 'It is the same.']) await says(x);
+  assert.match(said('agent').at(-1), /any day after 4 pm\. Did I get that right/);
 });
 
 test('the letter keeps only what the caller said', () => {
@@ -276,7 +293,7 @@ test('a second letter names the first one', () => {
 
 // ---- the turns of a call, without a model and without Twilio --------------------------------
 async function onTheLine(t, init = {}) {
-  t.mock.timers.enable({ apis: ['setTimeout'] });
+  t.mock.timers.reset(); t.mock.timers.enable({ apis: ['setTimeout'] });
   const sent = [], ok = { fetch: async () => Response.json({ ok: true }) }, by = (stub) => ({ idFromName: (x) => x, get: () => stub });
   const env = { BUDGET: by(ok), CALLS: by({ fetch: async () => new Response('', { status: 404 }) }) };
   const storage = { get: async () => null, put: async () => {}, setAlarm: async () => {} };
@@ -308,6 +325,15 @@ test('a landlord and a tester on the line', async (t) => {
   for (const x of ["Hi, I'm actually the landlord. My tenant hasn't paid rent.", "No, nothing's broken."]) await landlord.says(x);
   assert.match(landlord.said('agent').at(-2), /only write repair requests/); assert.match(landlord.said('agent').at(-1), /Goodbye/);
   assert.deepEqual(landlord.call.t.notes, {});
+});
+
+test('whoever switches to Spanish hears in Spanish that this is an AI, once, and never before a warning', async (t) => {
+  const NOTICE = /asistente de inteligencia artificial y transcribo/;
+  for (const first of ['Hola.', 'Hola, la estufa no prende.', 'Hola, solo estoy probando.']) {
+    const { says, said } = await onTheLine(t); await says(first); await says('La estufa de la cocina no prende.'); await says('Desde el lunes.');
+    assert.match(said('agent')[1], NOTICE); assert.equal(said('agent').filter((x) => NOTICE.test(x)).length, 1);
+  }
+  const gas = await onTheLine(t); await gas.says('Hola, huele a gas en la cocina.'); assert.doesNotMatch(gas.said('agent')[1], NOTICE);
 });
 
 test('someone who tries the line out gets a real letter', async (t) => {

@@ -9,7 +9,7 @@ import {
   closing, detail, didNotHear, sayAgain, fixed, hasTime, holdOn, goodbye, noAnswer, noCode, yesInNoise, mentionsBefore, spokenDigits, readOut, inShort, pickLang, heardRight, clock, wrongRoom, putRight, repaired, aboutUs, withoutWhen, whenOnly, newStart, withThe, roomIn, notRepair, plainNo, asksCode, saysYes, place, rooms, toldThem, calm, feels, stems, saidRoom,
 } from './lines.js';
 import { takeNotes, nextLine, readBackLine, writeLetter } from './brain.js';
-import { buildLetter, checked, enough, exactDate, facts, faithful, invented, longDate, meansLandlord, spokenDate } from './letter.js';
+import { buildLetter, checked, enough, exactDate, facts, faithful, invented, longDate, meansLandlord, soon, spokenDate } from './letter.js';
 import { Phone } from './phone.js';
 
 const DAY = 24 * 3600e3;
@@ -74,7 +74,9 @@ export class Call extends Phone {
 
   continueFrom(prior) {
     const t = this.t, { happened, now, ...carried } = prior.notes;
-    Object.assign(t, { kind: 'again', tz: t.tz || prior.tz, lang: prior.lang, notes: carried, urgent: prior.urgent, earlier: [...prior.earlier, { code: prior.code, created: prior.created }], lastAsk: 'happened', asked: { happened: 1 } });
+    const reask = !carried.access || soon(carried.access) !== undefined; // "tomorrow" was days ago
+    if (reask) delete carried.access;
+    Object.assign(t, { kind: 'again', reask, tz: t.tz || prior.tz, lang: prior.lang, notes: carried, urgent: prior.urgent, earlier: [...prior.earlier, { code: prior.code, created: prior.created }], lastAsk: 'happened', asked: { happened: 1 } });
     this.before = null;
     this.early = null;
   }
@@ -107,7 +109,7 @@ export class Call extends Phone {
     this.log('aside', kind);
     if (!['hello', 'vague', 'question'].includes(kind)) t.asides = (t.asides || 0) + 1;
     if (t.asides > (kind === 'fine' ? 1 : 3)) { this.farewell(L.nothing); return true; } // "No, nothing's broken."
-    this.speak(kind === 'question' ? L.goAhead : kind === 'else' ? L.onlyRepairs : `${{ hello: L.hello, vague: L.canHelp }[kind] || L.tryIt} ${L.ask.problem}`);
+    this.speak(kind === 'question' ? L.goAhead : kind === 'else' ? L.onlyRepairs : `${{ hello: this.tell ? '' : L.hello, vague: L.canHelp }[kind] ?? L.tryIt} ${L.ask.problem}`.trim());
     this.waitFor('problem');
     return true;
   }
@@ -317,6 +319,7 @@ export class Call extends Phone {
     t.transcript.push({ role: 'caller', text: shown, at });
     t.turns++;
     if (danger) return this.emergency(danger, text);
+    if (wasEnglish && t.lang === 'es' && !t.toldInSpanish) this.tell = L.notice; // goes before our first line in Spanish
     if (t.stage === 'confirm' && (plainYes(text) || (this.loud && yesInNoise(text)))) return this.close();
     if (!asksCode(text) && await this.findEarlier(text)) return this.save();
     if (t.kind === 'again' && t.stage === 'interview' && fixed(text)) return this.close(L.glad);
@@ -345,7 +348,7 @@ export class Call extends Phone {
     if (!next || heard.intent === 'finished' || t.turns >= MAX_TURNS) return this.readBack({ at, notesMs, work });
 
     let line;
-    if (wasEnglish && t.lang === 'es' && !t.toldInSpanish) { t.toldInSpanish = true; line = `${L.notice} ${L.ask[next]}`; }
+    if (this.tell) line = L.ask[next];
     else if (heard.intent === 'unknown') line = `${L.fine} ${L.ask[next]}`;
     else if (fix) line = `${L.corrected(fix, inShort(t.notes[fix]))} ${L.ask[next]}`;
     else if (heard.intent === 'none') line = `${L.gotIt} ${L.ask[next]}`;
@@ -474,9 +477,9 @@ export async function priorRequest(env, code, next) {
   return r.ok ? r.json() : null;
 }
 
-const REWIND = ['kind', 'notes', 'asked', 'skipped', 'lastAsk', 'stage', 'urgent'];
+const REWIND = ['kind', 'reask', 'notes', 'asked', 'skipped', 'lastAsk', 'stage', 'urgent'];
 const keysOf = (kind) => [...PLAN[kind].ask, ...PLAN[kind].also];
-const missing = ({ kind, notes, skipped }, extra = {}) => PLAN[kind].ask.find((f) => !notes[f] && !extra[f] && !skipped.includes(f));
+const missing = ({ kind, notes, skipped, reask }, extra = {}) => [...PLAN[kind].ask, ...(reask ? ['access'] : [])].find((f) => !notes[f] && !extra[f] && !skipped.includes(f));
 
 // Without a model: what the rules caught.
 const scripted = (guess, asked, started) => ({ notes: asked ? { ...guess } : started ? { started } : {}, intent: 'answer', urgent: false });

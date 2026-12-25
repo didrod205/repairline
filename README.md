@@ -79,7 +79,7 @@ The call never asks for a name, an address or a phone number. The greeting says 
 
 ## Tests
 
-- `node --test test/unit.test.mjs`: 38 tests for the rules, dates, checks, letters and limits. No network, no keys.
+- `node --test test/unit.test.mjs`: 41 tests for the rules, dates, checks, letters and limits. No network, no keys.
 - `TWILIO_AUTH_TOKEN=... node test/simulate.mjs https://your-worker.workers.dev`: plays Conversation Relay against a deployed Worker with signed requests, partial transcripts, interruptions, silence, reconnects and key presses. 23 conversations, from a clear request to a caller who answers with one word at a time.
 - Real calls through Twilio, placed from a browser. The caller in the video and on the home page is a computer voice from ElevenLabs, playing recorded lines into the microphone of the normal web page.
 

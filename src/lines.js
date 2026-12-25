@@ -438,7 +438,8 @@ export const loaded = (text, heard) => (text.match(LOADED) || []).some((w) => !h
 
 // "Drips too" is not "drips too much". Small models turn the volume up, only the caller may do that.
 const LOUDER = /\s(?:completely|constantly|continuously|extremely|severely|badly|seriously|significantly|heavily|excessively|too much)(?!\p{L})/giu;
-export const calm = (text, heard) => text.replace(LOUDER, (w) => (heard.toLowerCase().includes(w.trim().toLowerCase()) ? w : ''));
+export const calm = (text, heard) => text.replace(LOUDER, (w) => (heard.toLowerCase().includes(w.trim().toLowerCase()) ? w : ''))
+  .replace(/(?<=\p{Ll},? )(?:One|Two|Three|Four|Five|Six|Seven|Eight|Nine|Ten|Eleven|Twelve)\b/gu, (n) => n.toLowerCase()); // "after Four pm"
 
 // "I don't know" is an answer too: leave the line blank and go on.
 const UNSURE = /^(?:(?:um|uh|hmm|well|oh|sorry|eh|pues|bueno|la verdad)\b[,. ]*)*(?:i (?:really |honestly )?(?:don'?t|do not|can'?t) (?:really )?(?:know|remember|say|tell)|not sure|i'?m not (?:really )?sure|no idea|no s[eé]|no lo s[eé]|ni idea|no me acuerdo|no recuerdo)(?!\p{L})/iu;
@@ -516,6 +517,6 @@ export function pickLang(current, detected, text) {
   const words = text.toLowerCase().match(/[a-záéíóúüñ']+/g) || [];
   const es = words.filter((w) => ES_WORDS.has(w) || /[áéíóúñ]/.test(w)).length, en = words.filter((w) => EN_WORDS.has(w)).length;
   const label = (detected || '').slice(0, 2);
-  if (current === 'en') return (es > en && (label === 'es' || es >= 2)) || /\b(in|speak|prefer|switch to) spanish\b/i.test(text) ? 'es' : 'en';
+  if (current === 'en') return (es > en && (label === 'es' || es >= 2)) || /^\W*hola\b|\b(in|speak|prefer|switch to) spanish\b/i.test(text) ? 'es' : 'en';
   return en > es && label === 'en' && words.length >= 3 ? 'en' : 'es';
 }

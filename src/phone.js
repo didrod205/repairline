@@ -146,6 +146,8 @@ export class Phone {
 
   speak(text, { interruptible, ...timing } = {}) {
     const t = this.t;
+    if (this.tell && !t.ending) { text = `${this.tell} ${text}`; t.toldInSpanish = true; }
+    this.tell = null;
     this.lastLine = text;
     this.cutAfter = undefined;
     // A TV or a busy street keeps cutting us off. From here on our lines go through whole.
@@ -173,6 +175,7 @@ export class Phone {
 
   // Last words. The call ends when Twilio reports that they have been spoken.
   farewell(text, opts) {
+    this.tell = null;
     this.speak(text, opts);
     this.t.ending = true;
     this.quiet();
