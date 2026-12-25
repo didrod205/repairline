@@ -43,7 +43,7 @@ Measured in the recordings of 6 browser calls placed from Seoul to Twilio in the
 | A short human reply before the next question | PhoneLLM. Diagnoses, causes and odd reactions are replaced by a plain line |
 | Turning "two days ago" or "Monday" into a date | Code, in the caller's time zone, and only when the phrase has one meaning |
 | Reading the notes back | PhoneLLM. Refused if it adds a day, a number or a detail |
-| One paragraph of the letter | Llama 3.3 70B. Sentences that claim more than the caller said are removed. The rest of the letter is a template |
+| One paragraph of the letter | Llama 3.3 70B. Sentences that claim more than the caller said are removed, and a day or a number that got lost is put back. The rest of the letter is a template |
 | Gas, fire, carbon monoxide | Fixed text. No model is involved |
 
 If a caller mentions a gas smell, a fire or a carbon monoxide alarm, it stops asking questions, tells them to leave and call 911 from outside, and hangs up. For gas that is what [New York City's housing department](https://www.nyc.gov/site/hpd/services-and-information/gas.page) tells tenants to do. RepairLine is not an emergency line, and the site says so.
@@ -68,7 +68,8 @@ If a caller mentions a gas smell, a fire or a carbon monoxide alarm, it stops as
 
 - **Silence:** it asks once if you are still there, then saves what it has and says goodbye.
 - **A noisy room:** after two false interruptions it asks you to speak up and stops letting noise cut it off.
-- **A slow or failing model:** each request has a deadline, a second model on standby, and a scripted line after that. Without any model the interview still works.
+- **It is not a repair:** a landlord on the line, a joke, or "I'm just testing" gets a straight answer from code, not "I'm sorry to hear that".
+- **A slow or failing model:** each request has a deadline, a stand-in (GLM 4.7 Flash for notes, Llama 3.1 8B for short lines), and a scripted line after that. With every model switched off, 22 of the 23 test conversations below still pass. The other one asks something the caller had already answered.
 - **Our server is down:** the number falls back to a short message that says so.
 - **Cost:** 4.5 minutes per call, 45 minutes and 8,000 Workers AI neurons per day, 12 calls per phone and 8 per browser visitor. Past the neuron limit the call goes on without a model. Past the other limits, people you invited can still get in with a guest code on the keypad.
 
@@ -78,8 +79,8 @@ The call never asks for a name, an address or a phone number. The greeting says 
 
 ## Tests
 
-- `node --test test/unit.test.mjs`: 30 tests for the rules, dates, checks, letters and limits. No network, no keys.
-- `TWILIO_AUTH_TOKEN=... node test/simulate.mjs https://your-worker.workers.dev`: plays Conversation Relay against a deployed Worker with signed requests, partial transcripts, interruptions, silence, reconnects and key presses. 18 scenarios.
+- `node --test test/unit.test.mjs`: 38 tests for the rules, dates, checks, letters and limits. No network, no keys.
+- `TWILIO_AUTH_TOKEN=... node test/simulate.mjs https://your-worker.workers.dev`: plays Conversation Relay against a deployed Worker with signed requests, partial transcripts, interruptions, silence, reconnects and key presses. 23 conversations, from a clear request to a caller who answers with one word at a time.
 - Real calls through Twilio, placed from a browser. The caller in the video and on the home page is a computer voice from ElevenLabs, playing recorded lines into the microphone of the normal web page.
 
 **Not tested yet:** a call to the number from a US mobile phone. Every call so far came through the browser.

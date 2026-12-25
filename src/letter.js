@@ -1,5 +1,5 @@
 // Turns the notes into the letter. A model writes one paragraph, code checks it and builds the rest.
-import { grounded, inSentence, inShort, loaded, sinceWhen, stems, whenPattern, whole, withoutWhen } from './lines.js';
+import { calm, feels, grounded, inSentence, inShort, loaded, sinceLabel, sinceWhen, stems, whenPattern, whole, withoutWhen } from './lines.js';
 
 const DAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
 const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
@@ -110,7 +110,7 @@ function undate(text, whens) {
 
 export function checked(text, source, notes = {}, lang = 'en', startedOn = null, first = null) {
   if (typeof text !== 'string') return null;
-  text = undate(text, [startedOn && `${notes.started}, ${startedOn}`, notes.started, startedOn].filter(Boolean));
+  text = undate(calm(text, source), [startedOn && `${notes.started}, ${startedOn}`, notes.started, startedOn].filter(Boolean));
   if (!meansLandlord(notes)) {
     if (notes.happened || lang === 'es') text = text.split(/(?<=[.!?])\s+/).filter((s) => !(lang === 'es' ? USTED : YOU).test(s)).join(' '); // the note goes in as it was said, below
     else text = notYou(text, source);
@@ -118,12 +118,21 @@ export function checked(text, source, notes = {}, lang = 'en', startedOn = null,
   const b = [...EMPTY, ...(/\b(told|called|texted|emailed|asked|said|wrote)\b/i.test(source) ? [] : [TOLD])].reduce((s, re) => s.replace(re, ''), text.replace(/\s+/g, ' ')).trim();
   if (b.length < 60 || b.length > 1000 || /[\[\]{}*#_]/.test(b)) return null;
   if (invented(b, source) || (LEGAL.test(b) && !LEGAL.test(source))) return null;
-  const kept = onlyNew(b, source);
+  const kept = onlyNew(b, source), { say } = TEXT[lang];
   if (kept.length < 2) return null;
+  // "You said you would come." When? A day or a number the caller gave must not get lost: then the
+  // note goes in the way it was said. So does the problem, if the model talked around it.
+  for (const [k, words] of [['problem', () => dot(cap(notes.problem.replace(...TEXT[lang].there)))], ...['impact', 'before', 'happened', 'now'].map((x) => [x, () => say[x](notes[x])])]) {
+    const have = `${kept.join(' ')} ${['happened', 'now'].includes(k) ? '' : `${notes.started} ${startedOn}`}`; // since when has its own sentence
+    if (!notes[k] || !(invented(notes[k], have) || (k === 'problem' && share(notes[k], known(kept.join(' '))) < 0.5))) continue;
+    const told = known(notes[k]), same = kept.map((x, i) => i > 0 && share(x, told) >= 0.5), at = same.indexOf(true);
+    for (let i = kept.length - 1; i > 0; i--) if (same[i]) kept.splice(i, 1);
+    kept.splice(at > 0 ? at : k === 'problem' ? 1 : kept.length, 0, words());
+  }
   // "Last week" means something else in a second letter, so there it stays out of the paragraph.
   if (notes.started && (startedOn || !first)) kept.splice(2, 0, TEXT[lang].say.started(notes.started, startedOn));
   // The other way around: a note the model left out goes in the way it was said.
-  const told = known(kept.join(' ')), { say } = TEXT[lang];
+  const told = known(kept.join(' '));
   for (const k in say) if (k !== 'started' && notes[k] && share(notes[k], told) < 0.5) kept.push(say[k](notes[k]));
   return kept.join(' ');
 }
@@ -150,7 +159,7 @@ function onlyNew(text, source) {
 // where it should say "you".
 const SELF = whole("i|i'm|i've|we|we're|we've|my|our|yo|tengo|tenemos|puedo|podemos|estoy|estamos|mis?|nuestr[oa]s?|nos");
 export function faithful(text, notes) {
-  const s = (text || '').split(/(?<=[.!?])\s+/).filter((x) => notes.access || !/\b(can|could) (still )?come\b|\bpueden? (ir|venir|pasar)\b/i.test(x)).join(' ');
+  const s = calm(text || '', facts(notes)).split(/(?<=[.!?])\s+/).filter((x) => notes.access || !/\b(can|could) (still )?come\b|\bpueden? (ir|venir|pasar)\b/i.test(x)).join(' ');
   return s && !SELF.test(s) && !invented(s, facts(notes)) && grounded(s, facts(notes), 0.5) ? s : null;
 }
 
@@ -163,7 +172,7 @@ const TEXT = {
     open: 'I am writing to ask for a repair at my home.', openAgain: (d) => `I am writing again about the repair I asked for on ${d}.`,
     say: {
       started: (v, on) => (on ? `It has been like this since ${on}.` : sinceWhen.en(v)),
-      impact: (v) => `How it affects us: ${dot(v)}`, before: (v) => `What I already told you: ${dot(v)}`, happened: (v) => `Since my first request: ${dot(v)}`, now: (v) => `How it is now: ${dot(v)}`,
+      impact: (v) => feels.en(v) || `How it affects us: ${dot(v)}`, before: (v) => `What I already told you: ${dot(v)}`, happened: (v) => `Since my first request: ${dot(v)}`, now: (v) => `How it is now: ${dot(v)}`,
     },
     where: 'Where', since: 'Since', first: 'First request', access: 'Good times for a repair visit', ago: (n) => (n === 0 ? 'earlier today' : n === 1 ? 'yesterday' : `${n} days ago`), asOf: 'as of',
     blank: { problem: '[describe the problem]', location: '[room or area]', started: '[when it started]', access: '[days and times]' },
@@ -181,7 +190,7 @@ const TEXT = {
     open: 'Le escribo para pedir una reparación en mi casa.', openAgain: (d) => `Le escribo otra vez por la reparación que pedí el ${d}.`,
     say: {
       started: (v, on) => (on ? `Está así desde el ${on}.` : sinceWhen.es(v)),
-      impact: (v) => `Cómo nos afecta: ${dot(v)}`, before: (v) => `Lo que ya le dije: ${dot(v)}`, happened: (v) => `Desde mi primera solicitud: ${dot(v)}`, now: (v) => `Cómo está ahora: ${dot(v)}`,
+      impact: (v) => feels.es(v) || `Cómo nos afecta: ${dot(v)}`, before: (v) => `Lo que ya le dije: ${dot(v)}`, happened: (v) => `Desde mi primera solicitud: ${dot(v)}`, now: (v) => `Cómo está ahora: ${dot(v)}`,
     },
     where: 'Dónde', since: 'Desde cuándo', first: 'Primera solicitud', access: 'Horarios para la visita', ago: (n) => (n === 0 ? 'hoy más temprano' : n === 1 ? 'ayer' : `hace ${n} días`), asOf: 'dicho el',
     blank: { problem: '[describa el problema]', location: '[cuarto o área]', started: '[cuándo empezó]', access: '[días y horas]' },
@@ -215,7 +224,7 @@ export function buildLetter(t, notes, body, lang = 'en') {
   const v = (k) => (notes[k] ? inSentence(notes[k]) : w.blank[k]);
   const what = notes.problem && inShort(notes.problem), about = what && what.split(' ').length <= 12 ? what : notes.location;
   const subject = `${w.title[Math.min(t.earlier.length, 3)]}${t.urgent ? ` ${w.urgent}` : ''}${about ? `: ${about}` : ''}`;
-  const since = v('started').replace(/^(since|desde) /i, '');
+  const since = sinceLabel(v('started'), lang);
   return {
     subject,
     text: [

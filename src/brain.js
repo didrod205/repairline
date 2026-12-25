@@ -12,6 +12,10 @@ const SPARE_NOTES = '@cf/zai-org/glm-4.7-flash';
 // Neurons per million tokens [input, output], developers.cloudflare.com/workers-ai/platform/pricing
 const RATE = { [FAST]: [5455, 21818], [WRITER]: [26668, 204805], [SPARE_VOICE]: [4119, 34868], [SPARE_NOTES]: [5500, 36400] };
 
+// When PhoneLLM is out of capacity it usually stays that way for a while. Then its stand-in goes first.
+const BUSY_MS = 60e3;
+let busyUntil = 0;
+
 async function run(env, model, messages, { ms, hedge, spare = model, max_tokens, temperature = 0 }, spent) {
   const ask = (m) => env.AI.run(m, { messages, max_tokens, temperature, ...(m === FAST || m === SPARE_NOTES ? { chat_template_kwargs: { enable_thinking: false } } : {}) }).then((r) => {
     const text = typeof r.response === 'string' ? r.response : r.response ? JSON.stringify(r.response) : r.choices?.[0]?.message?.content || '';
@@ -23,15 +27,20 @@ async function run(env, model, messages, { ms, hedge, spare = model, max_tokens,
   // A second model is asked after `hedge` ms, or as soon as the first one fails, and the first
   // answer wins. Past the deadline we go on without a model.
   return new Promise((done) => {
-    const plan = [model, spare, model];
+    const plan = model === FAST && spare !== model && Date.now() < busyUntil ? [spare, model, spare] : [model, spare, model];
     let open = 0, timer, deadline;
     const finish = (text) => { clearTimeout(timer); clearTimeout(deadline); done(text); };
-    const note = (m, e) => spent?.(0, `${m.split('/').pop()}: ${e}`);
+    const note = (m, e) => spent?.(0, `${m.split('/').pop()}: ${e}`), from = Date.now();
     const go = () => {
       const m = plan.shift();
       if (!m) return;
       open++;
-      ask(m).then(finish, (e) => { open--; note(m, e.message); if (plan.length) go(); else if (!open) finish(null); });
+      ask(m).then(finish, (e) => {
+        open--;
+        if (m === FAST && /capacity/i.test(e.message)) busyUntil = Date.now() + BUSY_MS;
+        note(m, `${e.message} (after ${Date.now() - from} ms)`);
+        if (plan.length) go(); else if (!open) finish(null);
+      });
     };
     go();
     if (hedge) timer = setTimeout(go, hedge);
@@ -150,7 +159,7 @@ export async function nextLine(env, { lang, ask, after, caller, soFar, said }, s
 Say one short reply in ${es ? 'Latin American Spanish, always with "usted", never "tú"' : 'English'}: first react to what the caller just said in 2 to 7 of your own words, then ask one short question about the topic after "Ask".
 They call because something at home is broken, so nothing they say is good news.
 A plain fact, like a day or a time, only needs a small "${es ? 'Entendido' : 'Okay'}". Bad news deserves a kind word. Never name a cause, a risk, or a diagnosis.
-Only if the caller asked you a question: answer it in one short sentence instead of reacting. What is true: you are an AI, calling is free, the call is transcribed but not recorded, the finished letter is on the RepairLine page, the caller sends it to the landlord. You cannot contact or call anyone, promise a repair, or give legal, medical, or price advice.
+Only if the caller asked you a question: answer it in one short sentence instead of reacting. What is true: you are an AI, a call takes a minute or two and is free, the call is transcribed but not recorded, the finished letter is on the RepairLine page, the caller sends it to the landlord. You cannot contact or call anyone, promise a repair, or give legal, medical, or price advice.
 Under 24 words. Do not repeat their whole sentence. Do not say "noted", "impact", "detail", or "topic". No symbols, no lists.
 
 Examples:
@@ -163,6 +172,7 @@ ${EXAMPLES[es ? 'es' : 'en']}` },
   if (!ON_TOPIC[ask].test(q) || (es && INFORMAL.test(q))) q = L.ask[ask] || L[ask];
   // Saying "that sounds like mold" would be a diagnosis, "that is a relief" is just wrong.
   const odd = loaded(react, `${soFar} ${caller}`) || (es && INFORMAL.test(react)) || (!caller.includes('?') && !KIND[es ? 'es' : 'en'].test(react));
+  if (ask === 'problem' && SORRY.test(react)) return q; // nothing is broken yet
   const plain = after === 'impact' ? [L.hard, L.sorry, L.gotIt] : after === 'problem' ? [L.sorry, L.hard, L.gotIt] : [L.gotIt, L.thanks];
   return `${caller.includes('?') && !odd ? react : fresh(odd ? plain[0] : shorten(react), said, plain)} ${q}`.trim();
 }
@@ -177,6 +187,7 @@ const KIND = {
   en: new RegExp(`^(oh,? (no|wow|dear)|ugh|(i'?m |i am )?(so |really |very )*sorry|(oh,? )?that (must|sounds?|would|has to|is|feels?)( be| feel| worry| like)*( really| so| pretty| very| incredibly| quite)*( (?:${HARD})| me too)|(oh,? )?that's( really| so| pretty| very| quite)* (${HARD})|what a (pain|mess|hassle|headache)|got it|okay|ok|alright|all right|thanks|thank you|understood|i understand|i hear you|no (problem|worries))\\b`, 'i'),
   es: /^(?:(?:ay|uy|oh),? )?(?:qué (?:pena|difícil|feo|frío|incómodo|molesto|frustrante|mal|problema|lástima)|lo siento|lamento|(?:eso )?(?:suena|debe(?: de)? (?:ser|estar)|es|a mí también)(?: muy| bien| tan)? (?:difícil|duro|frustrante|incómodo|molesto|cansado|agotador|feo|triste|estresante|preocupante|me preocuparía)|entendido|gracias|claro|de acuerdo|está bien|comprendo|entiendo|me imagino)(?!\p{L})/iu,
 };
+const SORRY = /sorry|sounds|hard|tough|rough|frustrat|stress|oh no|ugh|lo siento|lamento|pena|difícil/i;
 // "That's been going on since Thursday, and it gets worse when..." One clause of that is enough.
 function shorten(react) {
   if (react.split(' ').length <= 11) return react;

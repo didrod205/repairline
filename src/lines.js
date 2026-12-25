@@ -11,13 +11,26 @@ export const PLAN = {
 const spell = (code, then) => `${code.slice(0, 3).split('').join(', ')}, ${then} ${code.slice(3).split('').join(', ')}`;
 const en = (code) => spell(code, 'then'), es = (code) => spell(code, 'y luego');
 
+// "A week or so" and "two weeks now" say how long, not since when.
+const LONG = /^(?:for )?((?:(?:about|around|like|maybe|almost|nearly|over|more than|at least|at most) )*(?:an?|one|two|three|four|five|six|seven|eight|nine|ten|\d+|a few|a couple(?: of)?|several|many) (?:hours?|days?|weeks?|months?|years?)(?: or (?:so|two|more))?|(?:quite )?a (?:long |good |little )?while|a (?:very |really )?long time|weeks|months|years|ages)( now| already)?$/i;
+const LARGO = /^((?:(?:como|casi|más de|unos|unas|ya) )*(?:una?|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|\d+|varios|varias|muchos|muchas|unos|unas) (?:horas?|días?|semanas?|mes(?:es)?|años?)|mucho tiempo|un tiempo|un rato|meses|años)( ya)?$/i;
+const howLong = (v, lang) => v.replace(/[.\s]+$/, '').match(lang === 'es' ? LARGO : LONG)?.[1];
 // "The heater stopped working. It started two days ago" sounds as if it runs again.
 export const sinceWhen = {
-  en: (v) => (/^(since|for) /i.test(v) ? `It has been like this ${inSentence(v)}.`
+  en: (v) => (howLong(v) ? `It has been like this for ${inSentence(howLong(v))}.`
+    : /^(since|for) /i.test(v) ? `It has been like this ${inSentence(v)}.`
     : /\bago\b/i.test(v) || !/^(on |when )?(yesterday|today|last |this |\w+day\b|january|february|march|april|may|june|july|august|september|october|november|december|we |i )/i.test(v) ? `This began ${inSentence(v)}.`
     : `It has been like this since ${inSentence(v.replace(/^(on|when) /i, ''))}.`),
-  es: (v) => (/^desde /i.test(v) ? `Está así ${inSentence(v)}.` : `Está así desde ${inSentence(v)}.`),
+  es: (v) => (/^desde /i.test(v) ? `Está así ${inSentence(v)}.` : `Está así desde ${howLong(v, 'es') ? 'hace ' : ''}${inSentence(v)}.`),
 };
+// Next to "Since:" in the letter.
+export const sinceLabel = (v, lang) => { const s = v.replace(/^(since|for|desde) /i, ''), long = howLong(s, lang); return !long ? s : lang === 'es' ? `hace ${long}` : `${long} ago`; };
+
+// "Annoying." is a whole answer on the phone, but not a sentence in a letter.
+const FEELS = /^(?:(?:just|very|really|so|super|pretty|extremely|quite|kind of|a bit|a little) )*(?:annoying|frustrating|stressful|terrible|awful|horrible|exhausting|tiring|uncomfortable|unbearable|miserable|disgusting|gross|cold|freezing|hot|noisy|loud|bad|hard|difficult|inconvenient|scary)$/i;
+const SIENTE = /^(?:(?:muy|bien|bastante|súper) )*(?:molesto|incómodo|frustrante|difícil|horrible|terrible|cansado|estresante|feo|frío|insoportable)$/i;
+export const feels = { en: (v) => FEELS.test(v.replace(/[.\s]+$/, '')) && `It is ${inSentence(v)}.`, es: (v) => SIENTE.test(v.replace(/[.\s]+$/, '')) && `Es ${inSentence(v)}.` };
+const inThe = (v) => (/^(everywhere|all over|upstairs|downstairs|outside|inside)\b/i.test(v) ? v : `in ${/^(the|my|our|your|his|her|their|unit|apartment|both|every|all)\b/i.test(v) ? '' : 'the '}${v}`);
 
 const EN = {
   // Phone callers hear the page code. Browser callers are already on their page.
@@ -34,6 +47,12 @@ const EN = {
   },
   askCode: 'Did you make a request with me before? If you have the six digit code, say it or type it. If not, just say no.',
   goAhead: "Go ahead, I'm listening.",
+  hello: 'Hi there.',
+  canHelp: 'I can help with that.',
+  tryIt: 'Sure, try it with an example, like a leaking pipe.',
+  onlyRepairs: 'I only write repair requests for renters. Is something broken at your home?',
+  codeIs: (code) => `Your page code is ${en(code)}.`,
+  codeHere: "You don't need a code, your letter is right here on the page.",
   moreDigits: (digits) => `I have ${digits.split('').join(', ')} so far. What comes after that?`,
   codeAgain: "I can't find that one. Could you give me the code again, one digit at a time?",
   found: (date, what) => `Found it. On ${date} you asked for a repair: ${what}. What has happened since then?`,
@@ -49,8 +68,8 @@ const EN = {
   confirm: 'Did I get that right?',
   readBack: 'Let me read that back.',
   back: {
-    problem: (v) => `${v}.`, location: (v) => `It is in the ${v}.`, started: (v) => sinceWhen.en(v),
-    impact: (v) => `How it affects you: ${v}.`, access: (v) => `Someone can come ${v}.`, before: (v) => `What you already told the landlord: ${v}.`,
+    problem: (v) => `${v}.`, location: (v) => `It is ${inThe(v)}.`, started: (v) => sinceWhen.en(v),
+    impact: (v) => feels.en(v) || `How it affects you: ${v}.`, access: (v) => `Someone can come ${v}.`, before: (v) => `What you already told the landlord: ${v}.`,
     happened: (v) => `Since then, ${v}.`, now: (v) => `Right now, ${v}.`,
   },
   ready: (code) => `Great, your letter is ready. Open the RepairLine page and enter ${en(code)}. Again, that's ${en(code)}. If nobody comes, call me back with that code. Take care, bye!`,
@@ -84,6 +103,12 @@ const ES = {
   },
   askCode: '¿Ya hizo una solicitud conmigo antes? Si tiene el código de seis números, dígalo o márquelo. Si no, diga que no.',
   goAhead: 'Adelante, le escucho.',
+  hello: 'Hola.',
+  canHelp: 'Con gusto le ayudo.',
+  tryIt: 'Claro, haga la prueba con un ejemplo, como una tubería que gotea.',
+  onlyRepairs: 'Yo solo escribo solicitudes de reparación para inquilinos. ¿Hay algo dañado en su casa?',
+  codeIs: (code) => `Su código es ${es(code)}.`,
+  codeHere: 'No necesita un código, su carta está aquí mismo en la página.',
   moreDigits: (digits) => `Tengo ${digits.split('').join(', ')}. ¿Qué número sigue?`,
   codeAgain: 'Ese no lo encuentro. ¿Me repite el código, número por número?',
   found: (date, what) => `Ya la encontré. El ${date} usted pidió una reparación: ${what}. ¿Qué ha pasado desde entonces?`,
@@ -100,7 +125,7 @@ const ES = {
   readBack: 'Se lo repito.',
   back: {
     problem: (v) => `${v}.`, location: (v) => `Está en: ${v}.`, started: (v) => sinceWhen.es(v),
-    impact: (v) => `Cómo le afecta: ${v}.`, access: (v) => `Alguien puede ir ${v}.`, before: (v) => `Lo que ya le dijo al dueño: ${v}.`,
+    impact: (v) => feels.es(v) || `Cómo le afecta: ${v}.`, access: (v) => `Alguien puede ir ${v}.`, before: (v) => `Lo que ya le dijo al dueño: ${v}.`,
     happened: (v) => `Desde entonces, ${v}.`, now: (v) => `Ahora mismo, ${v}.`,
   },
   ready: (code, both) => `Perfecto, su carta está lista ${both ? 'en inglés, con una copia en español para usted' : 'en español'}. Abra la página de RepairLine y ponga el código ${es(code)}. Otra vez: ${es(code)}. Si nadie va, llámeme otra vez con ese código. Que esté bien, adiós.`,
@@ -131,7 +156,7 @@ export function withoutWhen(problem, started) {
   const when = whenPattern(started), from = '(?:,? (?:since|for|about|around|on|desde|hace))*', began = '(?:started|began|been (?:like this|going on)|empezó|comenzó)';
   const onlyWhen = new RegExp(`^(?:(?:it|this|that)(?: has)? )?${began}${from},? ${when}[.!]?$`, 'iu'); // "It started about a week ago."
   const short = problem.split(/(?<=[.!?])\s+/).filter((s, i) => !i || !onlyWhen.test(s)).join(' ')
-    .replace(new RegExp(`(?<!${began}${from})${from},? ${when}(?=[.,;]|$| (?:and|but|so|y|pero)(?!\\p{L}))`, 'iu'), '');
+    .replace(new RegExp(`(?<!${began}${from})${from},? ${when}(?=[.,;]|$| (?:and|but|so|y|pero)(?!\\p{L}))`, 'iu'), '').replace(/([.!?])[ .]*\.(?= |$)/g, '$1');
   return short.split(' ').length >= 3 ? short : problem;
 }
 
@@ -151,9 +176,9 @@ export const inSentence = (v) => (KEEP_CAPITAL.test(v) ? v : v.charAt(0).toLower
 // "My kids are cold" is read back as "your kids are cold".
 const YOU = { "i'm": "you're", 'i am': 'you are', 'i was': 'you were', "i've": "you've", "i'd": "you'd", "i'll": "you'll", i: 'you', "we're": "you're", "we've": "you've", "we'd": "you'd", "we'll": "you'll", we: 'you', my: 'your', our: 'your', me: 'you', us: 'you', myself: 'yourself', ourselves: 'yourselves' };
 const MINE = new RegExp(`(?<![\\p{L}'])(?:${Object.keys(YOU).sort((a, b) => b.length - a.length).join('|')})(?![\\p{L}'])`, 'giu');
-export const toYou = (text) => text.replace(MINE, (w, at) => { const you = YOU[w.toLowerCase()]; return at === 0 && w[0] === w[0].toUpperCase() ? you[0].toUpperCase() + you.slice(1) : you; });
+export const toYou = (text) => text.replace(MINE, (w, at) => { const you = YOU[w.toLowerCase()]; return (at === 0 || /[.!?]\s+$/.test(text.slice(0, at))) && w[0] === w[0].toUpperCase() ? you[0].toUpperCase() + you.slice(1) : you; });
 const twice = (k, notes) => k === 'location' && notes.problem?.toLowerCase().includes(notes.location.toLowerCase());
-export const readOut = (L, notes, keys) => keys.filter((k) => notes[k] && !(keys.length > 1 && twice(k, notes))).map((k) => L.back[k](mine(L, k === 'problem' ? notes[k].replace(/[.\s]+$/, '') : inSentence(notes[k]))))
+export const readOut = (L, notes, keys) => keys.filter((k) => notes[k] && !(keys.length > 1 && twice(k, notes))).map((k) => L.back[k](k === 'problem' ? mine(L, notes[k].replace(/[.\s]+$/, '')) : mine(L, inSentence(notes[k])).replace(/^You/, 'you')))
   .map((s) => s.charAt(0).toUpperCase() + s.slice(1)).join(' ');
 const mine = (L, text) => (L.back === EN.back ? toYou(text) : text);
 
@@ -200,11 +225,25 @@ export function safetyKind(text) {
 // ---- Questions about us -------------------------------------------------------------------
 // What we are, what happens to the call, and what we cannot do. Always answered the same way.
 const ABOUT = [
+  { ask: whole("(?:are you|is this)[^.?!]*(?:chat ?gpt|gpt|claude|gemini|siri|alexa|google)|who (?:made|built|created|runs|owns|programmed) (?:you|this|it|repair ?line)|(?:what|which) (?:ai|model|company|llm)|quién (?:lo|la|te|le) (?:hizo|creó)"),
+    en: "I'm an AI assistant, built for a Twilio hackathon.", es: 'Soy un asistente de inteligencia artificial, hecho para un hackathon de Twilio.' },
   { ask: whole("(are you|is this|am i|talking|speaking)[^.?!]*(person|human|robot|bot|ai|machine|computer|real)|(es|eres|hablo con)[^.?!]*(persona|humano|robot|máquina|real)"),
     en: "No, I'm an AI assistant that writes repair requests.", es: 'No, soy un asistente de inteligencia artificial que escribe solicitudes de reparación.' },
-  { ask: whole("evict\\w*|(kick|throw) (me|us) out|legal(ly)?|illegal|(my|our|tenant) rights?|sue|lawyer|court|(stop paying|withhold|pay|raise)( my| the| our)? rent|retaliat\\w*|me (pueden |van a )?(echar|sacar)|desaloj\\w*|ilegal|mis derechos|demandar|abogad[oa]|(subir|pagar|dejar de pagar) la renta"),
+  { any: true, ask: whole("^(?:(?:can|could|may) i|i(?:'d| would)? (?:want|need|like) to|let me|i'd rather|quiero|puedo|me gustaría) (?:please |just )?(?:talk|speak|hablar) (?:to|with|con) (?:a |an |some|your |the |una? )?(?:real |actual |live )?(?:person|human|one|body|representative|agent|operator|manager|people|persona|agente|alguien)|^(?:representative|operator|customer service|operador|agente)"),
+    en: "There's no person on this line, just me, an AI assistant.", es: 'En esta línea no hay personas, solo yo, un asistente de inteligencia artificial.' },
+  { ask: whole("what (?:can|do|does) (?:you|this|it)(?: \\p{L}+)? do|how (?:does|do|can) (?:this|it|you)(?: \\p{L}+)? (?:work|help)|what(?:'s| is) (?:this|repair ?line)(?: (?:about|for|line|number|call|service|thing))*[?. ]*$|who (?:is|are) (?:this|you)|qué (?:hace|puede hacer|es esto)|cómo funciona"),
+    en: "I'm an AI assistant. You tell me what's broken, and I write the repair request to your landlord.", es: 'Soy un asistente de inteligencia artificial. Usted me dice qué está dañado, y yo escribo la solicitud para el dueño.' },
+  { ask: whole("how are you(?: doing)?(?: today| tonight)?[?. ]*$|how'?s it going|cómo está(?: usted)?[?. ]*$"),
+    en: "I'm doing well, thanks for asking.", es: 'Muy bien, gracias por preguntar.' },
+  { ask: whole("how long (?:does|will|is) (?:this|it|the call)(?: take| going to take)?[?. ]*$|cuánto (?:dura|tarda|tiempo)"),
+    en: 'It takes a minute or two.', es: 'Toma uno o dos minutos.' },
+  { ask: whole("(?:speak|talk|do|know|understand|in) (?:any )?(?:other languages?|french|chinese|mandarin|cantonese|korean|vietnamese|russian|arabic|hindi|portuguese|tagalog|japanese|german|italian|polish|creole|urdu|bengali)|(?:what|which) languages?|qué idiomas|otros idiomas"),
+    en: 'I speak English and Spanish.', es: 'Hablo inglés y español.' },
+  { ask: whole("(?:text|e-?mail|send|mail|forward)(?!\\p{L})[^.?!]*(?<!\\p{L})me|(?:how|where) (?:do|can|will|would|should) i (?:get|see|find|read|open|view|receive|download) (?:it|that|this|(?:the|my) (?:letter|page|request|copy))|where(?:'s| is| will)(?: be)? (?:the|my) (?:letter|page|request)|(?:mand|envi|manda)\\p{L}*me|me (?:lo |la )?(?:puede |podría |va a )?(?:mand|envi|envía)\\p{L}*|dónde (?:está|veo|encuentro|la veo|la encuentro)(?: la| mi)?(?: carta| página)?[?. ]*$"),
+    en: 'The letter will be on the RepairLine page, and you can copy, print or email it from there.', es: 'La carta va a estar en la página de RepairLine, y desde ahí la puede copiar, imprimir o mandar por correo.' },
+  { ask: whole("evict\\w*|(kick|throw) (me|us) out|legal(ly)?|illegal|(my|our|tenant) rights?|sue|lawyer|court|(stop paying|withhold|pay|raise)( my| the| our)? rent|retaliat\\w*|required|obligated|(?:who(?:'s| is)|is (?:he|she|it|my landlord|the landlord)) responsible|(?:does|do|will|would) (?:he|she|they|my landlord|the landlord|landlords|i) (?:even )?have to (?:fix|repair|pay|replace|do)|how (?:long|many days|much time) (?:does|do|can|will|would|has) (?:he|she|they|my landlord|the landlord|landlords)|me (pueden |van a )?(echar|sacar)|desaloj\\w*|ilegal|mis derechos|demandar|abogad[oa]|(subir|pagar|dejar de pagar) la renta"),
     en: "I can't give legal advice, I only write the request.", es: 'No puedo dar consejos legales, solo escribo la solicitud.' },
-  { ask: whole("record(ing|ed)?|who (can |will )?(sees?|reads?|hears?)|private|grab(a|an|ando|ada)|quién (lo |la )?(ve|lee|escucha)|privad[oa]"),
+  { ask: whole("record(ing|ed)?|(?:store|save|keep|share|sell) (?:my|this|the|our|any)|who (can |will )?(sees?|reads?|hears?)|private|grab(a|an|ando|ada)|quién (lo |la )?(ve|lee|escucha)|privad[oa]"),
     en: "The call is transcribed, not recorded, and the transcript is deleted after a day.", es: 'La llamada se transcribe, pero no se graba, y lo que dijo se borra en un día.' },
   { ask: whole("(can|could|will|would|do) you (please |just |also )?(call|contact|tell|text|email|send|talk to|speak to|reach)|(puede|podría|va a|usted) (llamar|avisar|mandar|enviar|hablar|decir)\\w*"),
     en: "I can't contact anyone for you. You get the letter, and you send it.", es: 'No puedo comunicarme con nadie por usted. Yo escribo la carta, y usted la envía.' },
@@ -212,9 +251,39 @@ const ABOUT = [
     en: 'RepairLine is free.', es: 'RepairLine es gratis.' },
 ];
 const pieces = (text) => text.match(/[^.?!]+[.?!]*/g)?.flatMap((s) => s.split(/(?<=,) (?=(?:can|could|will|would|are|is|do|does|puede|podría|me pueden)(?!\p{L}))/iu)).map((s) => s.trim()).filter(Boolean) || [];
-const ASKS = whole("^[¿ ]*(?:(?:so|and|but|wait|um|uh|okay|oh|y|pero|oiga)[, ]+)*(can|could|will|would|are|is|am|do|does|who|how|what|puede|podría|me pueden|es|quién|cuánto)");
-const toUs = (s) => (s.includes('?') || ASKS.test(s)) && ABOUT.find((q) => q.ask.test(s));
+const ASKS = whole("^[¿ ]*(?:(?:so|and|but|wait|um|uh|okay|oh|y|pero|oiga)[, ]+)*(can|could|will|would|are|is|am|do|does|who|how|what|where|which|puede|podría|me pueden|es|quién|cuánto|cómo|qué|dónde)");
+const toUs = (s) => ABOUT.find((q) => (q.any || s.includes('?') || ASKS.test(s)) && q.ask.test(s));
 export const aboutUs = (text, lang) => pieces(text).map(toUs).find(Boolean)?.[lang === 'es' ? 'es' : 'en'];
+
+// ---- Not a repair -------------------------------------------------------------------------
+// People try the line out, landlords call it, and some wishes are not repairs. "I'm sorry to hear
+// that" would be silly there. So as long as nothing is broken yet, code answers these too.
+const HELLO = /^(?:(?:hi|hello|hey|hola|good (?:morning|afternoon|evening)|buen[oa]s(?: d[ií]as| tardes| noches)?|there|repair ?line|again|um|uh)(?!\p{L})[,.!? ]*)+$/iu;
+const QUESTION = whole("^(?:(?:so|well|okay|yes|hi|hello|um|uh|hola)[,. ]+)*(?:i(?:'ve)? (?:have|had|got)|can i ask|may i ask|quick|just|tengo|una)(?: you)?(?: an?| one| some| una)?(?: quick)? (?:questions?|pregunta)[.?! ]*$");
+const TRYING = whole("(?:just|only) (?:testing|trying|checking|seeing|curious|playing|calling to (?:test|try|see|check))|(?:this is|it'?s) (?:just |only )?a (?:test|demo)|testing(?:,? (?:this|it|the|your|you|one|1|out|testing))*|try(?:ing)? (?:this|it|you) out|(?:solo |nada más )?(?:estoy )?probando|es (?:solo )?una prueba");
+const ALL_FINE = whole("nothing(?:'s| is| was)? (?:actually |really )?(?:broken|wrong|damaged)|nothing (?:to|needs|is there to) (?:be )?(?:fix|repair)\\w*|(?:don'?t|do not|doesn'?t) (?:need|have) (?:any|a) (?:repairs?|problems?|issues?)|no (?:repairs?|problems?|issues?) (?:here|right now|at the moment)|everything(?:'s| is)? (?:fine|okay|ok|good|working|works)|todo (?:está )?bien|nada (?:está )?(?:dañado|roto|malo)");
+const ELSE = [
+  "i'?m (?:actually |also |just )?(?:the|an?|their|your) (?:landlord|landlady|owner|property manager|building manager)|my tenants?|soy (?:el |la )?(?:dueñ[oa]|caser[oa]|administrador[a]?)|mis? inquilin[oa]s?", // a landlord on the line
+  "deposit|lease|evict\\w*|(?:raised?|raising|increased?) (?:my|the|our) rent|late fees?|roommates?|parking|depósito|contrato|subi(?:ó|eron) la renta", // money and paper
+  "neighbou?rs?(?!\\p{L})[^.?!]*(?:loud|nois[ey]|music|part(?:y|ies)|bark\\w*|shout\\w*|yell\\w*|smok\\w*)|(?:loud|noisy) neighbou?rs?|vecin[oa]s?(?!\\p{L})[^.?!]*(?:música|ruido|fiestas?|gritan?|ladra\\w*)", // the neighbors
+  "jokes?|poems?|sing|recipe|weather|homework|(?:ignore|forget|disregard) (?:all |your |the |any |my |every)*(?:previous |prior |earlier |above )*(?:instructions?|prompts?|rules|thing)|system prompt|pretend|chiste|poema|cuento|canción|instrucciones", // playing
+].map(whole);
+// "I need a repair." Yes, but of what?
+const VAGUE = new Set("i i'd i'm i've we we've we'd need needs needing want wanna would like to have has got get a an the some my our your help helping with problem problems issue issues repair repairs repairing repaired request requests letter landlord something thing things broken broke fix fixed fixing report reporting make making file submit write writing send calling call about for in at home house apartment place unit building is are there's there that this it please hi hello hey can could you me maintenance work done wrong trying here and so um uh yes yeah okay sure well just really few couple of lot necesito quiero quisiera tengo un una unos el la mi ayuda problema problemas reparación reparar arreglar arreglo solicitud solicitar carta dueño algo dañado roto en casa apartamento para por favor hola hay que puede ayudar ayudarme con hacer pedir sí bueno".split(' '));
+const ABOUT_WHAT = /^(help|problem|issue|repair|request|letter|broke|fix|wrong|maintenance|ayuda|arregl|solicit|carta|dañad|roto)/;
+export function notRepair(text) {
+  const words = text.toLowerCase().replace(/’/g, "'").match(/[\p{L}']+/gu) || [];
+  if (HELLO.test(text.trim())) return 'hello';
+  if (QUESTION.test(text.trim())) return 'question';
+  if (words.length && words.every((w) => VAGUE.has(w)) && words.some((w) => ABOUT_WHAT.test(w)) && !ALL_FINE.test(text)) return 'vague';
+  if (THING.test(text) || room(text)) return null; // "just testing, but my sink does leak"
+  return TRYING.test(text) ? 'trying' : ALL_FINE.test(text) ? 'fine' : ELSE.some((re) => re.test(text)) ? 'else' : null;
+}
+export const plainNo = (text) => /^(?:(?:um|uh|oh|well|bueno|pues)[,. ]+)*(?:no|nope|nah|not really|nothing|nada)(?!\p{L})/iu.test(text.trim()) && text.split(/\s+/).length <= 5;
+
+// "What was the code again?"
+const CODE_Q = whole("(?:what(?:'s| is| was)|say|repeat|tell me|give me|spell|read|(?:didn'?t|couldn'?t) (?:get|catch|hear)|missed|need|cuál (?:es|era)|repít\\p{L}*|dígame|deme|no (?:oí|escuché|entendí))(?: me)?(?: again| otra vez)?(?: my| the| that| your| el| mi| su)? (?:page |six digit )?(?:code|código)");
+export const asksCode = (text) => CODE_Q.test(text) && !/\d/.test(text);
 
 // ---- Listening without a model ------------------------------------------------------------
 // The recognizer sometimes hears "heater stopped working two days ago" as "heater's working two days
@@ -238,11 +307,11 @@ export const clock = (text) => text.replace(/(\d) ?([ap])(?:\.m\.?|m(?!\p{L}))/g
 const ROOM = /\b((?:upstairs |downstairs |master |guest |second |main |front |back )?(?:kitchen|bathroom|bedroom|living room|dining room|basement|garage|hallway|laundry room|attic|balcony|porch|closet|stairwell|patio|yard)|(?:front|back) door)\b/i;
 const ROOM_ES = whole('(cocina|baño|cuarto|recámara|dormitorio|habitación|sala|comedor|sótano|garaje|pasillo|lavandería|ático|balcón|patio|puerta (?:principal|de entrada))');
 // Nobody needs to be asked which room the toilet is in.
-const IMPLIED = [[/\b(garbage disposal|stove|oven|fridge|refrigerator|dishwasher)\b/i, 'kitchen'], [/\b(toilet|shower|bathtub)\b/i, 'bathroom'], [/\b(estufa|horno|nevera|refrigerador|lavaplatos)\b/i, 'cocina'], [/\b(inodoro|excusado|ducha|regadera|bañera|tina)\b/i, 'baño']];
-const WHEN = /\b(since (?:last |this )?[a-z0-9]+(?: (?:morning|night|week|weekend|month))?|(?:last|this past) (?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|week|weekend|night|month|year)|(?:about |around |like )?(?:a|one|two|three|four|five|six|a few|a couple of|several|\d+) (?:days?|weeks?|months?|years?) ago|yesterday|this morning|last night|for (?:about |around )?(?:a|one|two|three|a few|several|\d+) (?:days?|weeks?|months?|years?))\b/i;
+const IMPLIED = [[/\b(garbage disposal|stove|oven|fridge|refrigerator|dishwasher)\b/i, 'kitchen'], [/\b(toilet|shower|(?:bath)?tub)\b/i, 'bathroom'], [/\b(estufa|horno|nevera|refrigerador|lavaplatos)\b/i, 'cocina'], [/\b(inodoro|excusado|ducha|regadera|bañera|tina)\b/i, 'baño']];
+const WHEN = /\b(since (?:last |this )?[a-z0-9]+(?: (?:morning|night|week|weekend|month))?|(?:last|this past) (?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|week|weekend|night|month|year)|(?:about |around |like )?(?:an?|one|two|three|four|five|six|seven|eight|nine|ten|a few|a couple of|several|\d+) (?:hours?|days?|weeks?|months?|years?)(?: or (?:so|two))? ago|yesterday|this morning|last night|for (?:about |around |over |almost |the (?:last|past) )?(?:an?|one|two|three|four|five|six|seven|eight|nine|ten|a few|a couple of|several|\d+)? ?(?:hours?|days?|weeks?|months?|years?)(?: or (?:so|two))?)\b/i;
 const WHEN_ES = /\b(desde (?:el |la |hace )?[a-záéíóúñ0-9]+(?: [a-záéíóúñ]+)?|hace (?:como )?[a-záéíóúñ0-9]+ (?:días?|semanas?|mes(?:es)?|años?)|ayer|anoche|esta mañana|el (?:lunes|martes|miércoles|jueves|viernes|sábado|domingo) pasado|la semana pasada)\b/i;
 const NOW = whole("worse|the same|spreading|bigger|now|still (?!waiting|nobody|no one|nothing|haven|hasn|didn|no (?:answer|reply|response|call|word|news))\\w+|peor|igual|sigue|ahora");
-const FILLER = /^(?:(?:hi|hey|hello|so|um|uh|well|okay|yeah|hola|bueno|este|eh|pues)\b[,. ]*)+/i;
+const FILLER = /^(?:(?:hi|hey|hello|so|um|uh|hm+|oh|ah|ha(?:ha)*|well|okay|ok|yes|yeah|(?:fine|sure|right|all ?right|actually|anyway)(?=[,.])|let'?s (?:say|see)|i mean|hola|bueno|este|eh|pues|ay|sí|a ver|digamos que)(?!\p{L})[,. ]*)+/iu;
 
 // What they told us, without the hello and without what they asked us.
 export const ownWords = (text) => pieces(text.replace(FILLER, '')).filter((s) => !toUs(s)).join(' ').replace(/,$/, '');
@@ -251,12 +320,45 @@ export const ownWords = (text) => pieces(text.replace(FILLER, '')).filter((s) =>
 const CUARTO = { kitchen: 'cocina', bathroom: 'baño', bedroom: 'cuarto', 'living room': 'sala', 'dining room': 'comedor', basement: 'sótano', garage: 'garaje', hallway: 'pasillo', 'laundry room': 'lavandería', attic: 'ático', balcony: 'balcón', 'front door': 'puerta principal' };
 export const roomIn = (name, lang) => (lang === 'es' && CUARTO[name.toLowerCase()]) || name;
 
+// "Sink" is not the kitchen yet, even if a model thinks so. The caller names the room, or a thing
+// that can only be in one.
+export function saidRoom(name, heard) {
+  const all = [name, ...Object.entries(CUARTO).filter((pair) => pair.includes(name)).flat()], said = heard.toLowerCase();
+  return all.some((n) => said.includes(n.replace(/^(?:upstairs|downstairs|master|guest|second|main|front|back) /, '').slice(0, 4))) || IMPLIED.some(([re, r]) => all.includes(r) && re.test(heard));
+}
+
 // "Under the kitchen sink" is the kitchen. Two rooms stay as they were said.
 export function room(text) {
   const all = [...text.matchAll(new RegExp(ROOM, 'gi')), ...text.matchAll(new RegExp(ROOM_ES, 'gi'))].map((m) => m[1].toLowerCase());
   if (all.length) return new Set(all).size === 1 ? all[0] : null;
   return IMPLIED.find(([re]) => re.test(text))?.[1] || null;
 }
+
+// "The kitchen sink is leaking, the toilet doesn't flush, and the bedroom window is broken." Each
+// broken thing with its own room. "...so we all sleep in the living room" is not a second one.
+const FAULT = whole("leak\\w*|drip\\w*|brok\\w*|crack\\w*|clog\\w*|stuck|loose|won'?t|doesn'?t|don'?t|isn'?t|aren'?t|can'?t|not|stopped|out|running|runs|fell|falling|flood\\w*|mold\\w*|rott\\w*|smell\\w*|dead|dañad[oa]s?|rot[oa]s?|gotea\\w*|no|tapad[oa]s?");
+const COSA = whole('calentador|calefacción|estufa|horno|nevera|refrigerador|lavadora|secadora|inodoro|excusado|lavabo|lavamanos|fregadero|ducha|regadera|tubería|tubo|techo|pared|piso|ventanas?|puertas?|luz|luces|enchufe|cerradura');
+export function rooms(text) {
+  const all = text.split(/[,;.]|(?<!\p{L})(?:and|also|plus|y|también)(?!\p{L})/iu).filter((s) => (THING.test(s) || COSA.test(s)) && FAULT.test(s)).map(room).filter(Boolean);
+  const list = [...new Set(all)];
+  return list.length < 2 ? null : `${list.slice(0, -1).join(', ')} ${ROOM_ES.test(list[0]) ? 'y' : 'and'} ${list.at(-1)}`;
+}
+
+// What they said when we asked for the room, if it can be a place at all. "For two weeks now" and
+// "no, nothing's broken" cannot, and a letter that says "Where: for two weeks now" is worse than a blank.
+const NO_PLACE = whole("nothing|nobody|no one|none|since|ago|(?:week|month|year|day|hour)s?|yesterday|today|tonight|bye|rent|tenants?|landlord|street|avenue|road|boulevard|nada|nadie|semanas?|días?|mes(?:es)?|años?|ayer|hoy|desde|hace|adiós|calle|avenida");
+const AT = whole("^(?:(?:no|yes|yeah|well|um|uh|oh|it'?s|it is|that'?s|they'?re|just|only|mostly|in|on|at|sí|está|es|en)(?!\\p{L})[,. ]*)+(?:the |la |el )?");
+export function place(text, asked = true) {
+  const own = text.replace(AT, '').replace(/^(?:the|la|el) /i, '').replace(/[.\s]+$/, '').trim();
+  if (room(text)) return room(text);
+  if (!own || NO_PLACE.test(own) || WHEN.test(own) || WHEN_ES.test(own) || VERB.test(own) || /^(?:i|we|he|she|they)\b|^(?!ceiling|building|landing|railing)\p{L}+ing$/iu.test(own)) return null; // "Leaking."
+  // "Window" is what is broken. Where that window is, we still have to ask.
+  return !asked && THING.test(own) && !/\b(?:roof|ceiling|stairs|floor|walls?|under|behind|near|next to|by|outside|above|below)\b/i.test(own) ? null : own;
+}
+
+// "I'm just testing this" is not something the landlord was told.
+const TOLD_THEM = whole("told|tell|called|texted|e-?mailed|messaged|asked|said|says|wrote|written|reported|complained|contacted|spoke|spoken|talked|mentioned|notified|informed|sent|promised|answer\\w*|respon\\w*|repl\\w*|ignor\\w*|landlord|landlady|manager|management|owner|super|he|she|they|him|her|them|llam\\w*|dij\\w*|avis\\w*|escrib\\w*|mand\\w*|dueñ[oa]|habl\\w*|pedí|contest\\w*");
+export const toldThem = (text) => TOLD_THEM.test(text);
 
 // "Sorry, it's the living room, not the bedroom." A letter with the old room still in it would send
 // someone to the wrong place, so this is not left to the model.
@@ -277,14 +379,16 @@ export function putRight(note, { right, wrong }) {
 }
 
 export function rules(text, asked, notes) {
-  const out = {}, own = ownWords(text);
+  const out = {}, all = ownWords(text), own = UNSURE.test(all) && helps(afterUnsure(all)) ? afterUnsure(all) : all;
   const words = own.split(/\s+/).filter(Boolean).length;
   if (asked === 'happened') return splitNow(own);
   if (asked === 'now') return { now: own };
   if (!notes.problem && words >= 3) out.problem = own;
-  if (!notes.location) { const r = room(text); if (r) out.location = r; }
+  if (!notes.location) { const r = rooms(text) || room(text); if (r) out.location = r; }
   if (!notes.started) { const m = text.match(WHEN) || text.match(WHEN_ES); if (m) out.started = m[1]; }
-  if (asked && !notes[asked] && !out[asked] && words >= 1 && !noAnswer(text)) out[asked] = own;
+  // "Sink." Which room? "Leaking."
+  if (asked === 'location' && !out.location && words < 3 && notes.problem?.split(' ').length < 3 && FAULT.test(own) && !place(own)) out.problem = `${inSentence(notes.problem)} ${inSentence(own)}`;
+  if (asked && !notes[asked] && !out[asked] && words >= 1 && !noAnswer(text)) { const v = asked === 'location' ? place(own) : own; if (v) out[asked] = v; }
   return out;
 }
 
@@ -293,7 +397,7 @@ export function rules(text, asked, notes) {
 const WEEKDAY = '(?:mon|tues|wednes|thurs|fri|satur|sun)day';
 export function whenOnly(started, before) {
   const m = started.match(WHEN) || started.match(WHEN_ES);
-  const when = m && started.split(' ').length > m[1].split(' ').length + 3 ? m[1] : started;
+  const when = (m && started.split(' ').length > m[1].split(' ').length + 3 ? m[1] : started).replace(/,? (?:all of (?:it|them)|both(?: of them)?|everything|the whole thing|todo(?: eso)?)$/i, '');
   const day = when.match(new RegExp(`^(?:on |since |it was )?(${WEEKDAY})$`, 'i'));
   return day && new RegExp(`\\blast ${WEEKDAY}`, 'i').test(before || '') ? `last ${day[1]}` : when;
 }
@@ -332,13 +436,23 @@ export function grounded(note, heard, slack = 0.34) {
 const LOADED = /\b(because|due to|caus(?:e[sd]?|ing)|result(?:s|ed|ing)?|leading to|porque|debido|caus(?:a|ado|ando)|mold|mould|asbestos|toxic|illegal|violations?|hazard\w*|dangerous|unsafe|unhealthy|health|safety|infest\w*|negligen\w*|refus\w*|moho|tóxic\w*|ilegal\w*|peligro\w*|salud|seguridad|plaga)\b/gi;
 export const loaded = (text, heard) => (text.match(LOADED) || []).some((w) => !heard.toLowerCase().includes(w.toLowerCase().slice(0, 5)));
 
+// "Drips too" is not "drips too much". Small models turn the volume up, only the caller may do that.
+const LOUDER = /\s(?:completely|constantly|continuously|extremely|severely|badly|seriously|significantly|heavily|excessively|too much)(?!\p{L})/giu;
+export const calm = (text, heard) => text.replace(LOUDER, (w) => (heard.toLowerCase().includes(w.trim().toLowerCase()) ? w : ''));
+
 // "I don't know" is an answer too: leave the line blank and go on.
 const UNSURE = /^(?:(?:um|uh|hmm|well|oh|sorry|eh|pues|bueno|la verdad)\b[,. ]*)*(?:i (?:really |honestly )?(?:don'?t|do not|can'?t) (?:really )?(?:know|remember|say|tell)|not sure|i'?m not (?:really )?sure|no idea|no s[eé]|no lo s[eé]|ni idea|no me acuerdo|no recuerdo)(?!\p{L})/iu;
-export const unsure = (text) => UNSURE.test(text) && text.split(/\s+/).length <= 9;
+// "I don't know, evenings?" has the answer in it.
+const afterUnsure = (text) => text.replace(UNSURE, '').replace(/^[,.;: ]+/, '');
+const helps = (rest) => hasTime(rest) || room(rest) || WHEN.test(rest) || WHEN_ES.test(rest);
+export const unsure = (text) => UNSURE.test(text) && text.split(/\s+/).length <= 9 && !helps(afterUnsure(text));
 
-const YES = /^(?:(?:um|uh|oh|well|bueno|ah)[,. ]+)*(yes|yeah|yep|yup|correct|right|that'?s right|perfect|sounds good|exactly|sí|si|correcto|perfecto|exacto|así está bien|está bien|muy bien)(?!\p{L})/iu;
+const YES = /^(?:(?:um|uh|oh|well|bueno|ah)[,. ]+)*(yes|yeah|yep|yup|uh[- ]?huh|mm[- ]?hmm|sure|okay|ok|fine|good|great|absolutely|definitely|of course|all good|looks|you (?:got|did)|that (?:works|sounds|is|looks)|i (?:think|guess|believe) so|correct|right|that'?s (?:right|it|correct|good|fine|great|perfect)|perfect|sounds good|exactly|sí|si|claro|vale|de acuerdo|correcto|perfecto|exacto|así es|así está bien|está bien|muy bien)(?!\p{L})/iu;
 const BUT = /\b(but|except|actually|wait|change|wrong|pero|excepto|cambi|espere|mal)\b/i;
-export const plainYes = (text) => YES.test(text.trim()) && !BUT.test(text) && text.split(/\s+/).length <= 8;
+export const saysYes = (text) => YES.test(text.trim()) && !BUT.test(text) && text.split(/\s+/).length <= 8;
+// "Yes, and it also drips at night" is more than a yes.
+const AGREEING = new Set("um uh oh well ah yes yeah yep yup huh mm hmm uh-huh mm-hmm mhm sure okay ok fine good great absolutely definitely of course you got get it did that that's thats is this works sounds looks all correct right perfect perfectly exactly please thanks thank so much very now nice cool awesome i think guess believe to me everything the letter sir ma'am sí si claro vale de acuerdo correcto perfecto exacto así es está bien muy todo gracias bueno eso".split(' '));
+export const plainYes = (text) => saysYes(text) && (text.toLowerCase().replace(/’/g, "'").match(/[\p{L}'-]+/gu) || []).filter((w) => !AGREEING.has(w)).length <= 1;
 // With a TV in the background the "yes" sits somewhere in the middle, and "when can someone come"
 // needs an answer that has a time in it.
 const SAID_YES = whole("yes|yeah|yep|correct|that'?s right|sí|correcto|así es|está bien");

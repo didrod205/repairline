@@ -6,7 +6,7 @@
 // The code decides what to ask and when to stop. The model only listens and phrases.
 import {
   PLAN, CODE_LENGTH, say, safetyKind, safetyLine, rules, room, ownWords, grounded, plainYes, unsure, notQuite,
-  closing, detail, didNotHear, sayAgain, fixed, hasTime, holdOn, goodbye, noAnswer, noCode, yesInNoise, mentionsBefore, spokenDigits, readOut, inShort, pickLang, heardRight, clock, wrongRoom, putRight, repaired, aboutUs, withoutWhen, whenOnly, newStart, withThe, roomIn,
+  closing, detail, didNotHear, sayAgain, fixed, hasTime, holdOn, goodbye, noAnswer, noCode, yesInNoise, mentionsBefore, spokenDigits, readOut, inShort, pickLang, heardRight, clock, wrongRoom, putRight, repaired, aboutUs, withoutWhen, whenOnly, newStart, withThe, roomIn, notRepair, plainNo, asksCode, saysYes, place, rooms, toldThem, calm, feels, stems, saidRoom,
 } from './lines.js';
 import { takeNotes, nextLine, readBackLine, writeLetter } from './brain.js';
 import { buildLetter, checked, enough, exactDate, facts, faithful, invented, longDate, meansLandlord, spokenDate } from './letter.js';
@@ -94,11 +94,30 @@ export class Call extends Phone {
     return true;
   }
 
+  // Before anything is broken: a hello, "I'm just testing", a landlord on the line, a joke. And
+  // "what was the code again?", at any time. Returns true if this answered them.
+  aside(text) {
+    const t = this.t, L = say(t.lang);
+    if (t.kind === 'first' && asksCode(text)) {
+      this.speak(`${t.web ? L.codeHere : L.codeIs(t.code)} ${t.stage === 'confirm' ? L.confirm : L.ask[t.lastAsk]}`);
+      return true;
+    }
+    const kind = this.noRepairYet() && (notRepair(text) || (t.asides && plainNo(text) && 'fine'));
+    if (!kind) return false;
+    this.log('aside', kind);
+    if (!['hello', 'vague', 'question'].includes(kind)) t.asides = (t.asides || 0) + 1;
+    if (t.asides > (kind === 'fine' ? 1 : 3)) { this.farewell(L.nothing); return true; } // "No, nothing's broken."
+    this.speak(kind === 'question' ? L.goAhead : kind === 'else' ? L.onlyRepairs : `${{ hello: L.hello, vague: L.canHelp }[kind] || L.tryIt} ${L.ask.problem}`);
+    this.waitFor('problem');
+    return true;
+  }
+  noRepairYet() { return this.t.kind === 'first' && this.t.stage === 'interview' && !this.t.notes.problem; }
+
   // The answer to "do you have the code?". Returns false when they went on to the problem instead.
   async onCode(text) {
     const t = this.t, L = say(t.lang), digits = spokenDigits(text), words = text.split(/\s+/).length;
     if (digits.length > 1 || (digits && (this.digits || words < 3))) await this.collect(digits);
-    else if (plainYes(text)) this.speak(L.goAhead);
+    else if (saysYes(text)) this.speak(L.goAhead);
     else {
       t.lastAsk = 'problem';
       if (words > 5 && !noCode(text)) return false;
@@ -159,7 +178,7 @@ export class Call extends Phone {
     text = this.partial = heardRight(text);
     if (this.working || this.t.ending) return;
     this.pause = setTimeout(() => {
-      if (this.working || safetyKind(text) || this.t.lastAsk === 'code') return;
+      if (this.working || safetyKind(text) || this.t.lastAsk === 'code' || (this.noRepairYet() && notRepair(text))) return;
       const from = this.start(text);
       if (this.early?.key !== key(from.text)) this.early = this.prepare(from, pickLang(this.t.lang, lang, text));
     }, /[^.][.!?]$/.test(text) ? 0 : PAUSE_MS);
@@ -218,10 +237,16 @@ export class Call extends Phone {
       if (out.intent === 'repeat' && !didNotHear(text)) out.intent = 'answer';
       // What happened since the first letter is evidence, so it is written down word for word.
       if (kind === 'again' && asked) { for (const f of ['happened', 'now']) if (guess[f]) guess[f] = repaired(guess[f], out.notes[f]); delete out.notes.happened; delete out.notes.now; if (!['question', 'repeat', 'unknown'].includes(out.intent)) Object.assign(out.notes, guess); }
+      const known = new Set(stems(`${heard} ${notes.problem || ''}`));
       for (const f of keys) {
+        if (out.notes[f]) out.notes[f] = calm(out.notes[f], heard);
         const v = out.notes[f];
         if (!v || v === notes[f]) continue;
-        if (f === 'location' && room(v)) out.notes[f] = roomIn(room(v), lang);
+        // What is broken was settled when we asked. Later it only changes in the caller's own words.
+        if (f === 'problem' && notes.problem && stems(v).some((w) => !known.has(w))) { (out.dropped ||= {})[f] = v; delete out.notes[f]; continue; }
+        if (f === 'location' && room(v) && saidRoom(room(v), heard)) out.notes[f] = roomIn(room(v), lang);
+        else if (f === 'location' && (room(v) || !place(v, asked === f))) { (out.dropped ||= {})[f] = v; if (asked === f && guess[f]) out.notes[f] = guess[f]; else delete out.notes[f]; }
+        else if (f === 'before' && !toldThem(v)) { (out.dropped ||= {})[f] = v; delete out.notes[f]; }
         else if (!grounded(v, heard) || (f === 'impact' && blames(v) && !blames(heard)) || (f === 'impact' && f !== asked && grounded(v, out.notes.problem || ''))) { // not what they said: their own words, or nothing
           (out.dropped ||= {})[f] = v;
           if (f === asked && !notes[f] && guess[f]) out.notes[f] = guess[f]; else delete out.notes[f];
@@ -231,6 +256,8 @@ export class Call extends Phone {
       if (asked === 'impact' && out.notes.impact && guess.impact?.split(' ').length <= 18 && !keys.some((f) => !['impact', 'problem'].includes(f) && out.notes[f] && out.notes[f] !== notes[f])) out.notes.impact = repaired(guess.impact, out.notes.impact);
       // An answer goes in one place, so the effect is not written under the problem as well.
       if (asked === 'impact' && out.notes.impact && out.notes.problem) out.notes.problem = out.notes.problem.split(/(?<=[.!?])\s+/).filter((s) => !grounded(s, out.notes.impact, 0) || grounded(s, notes.problem || '', 0)).join(' ') || notes.problem;
+      const before = notes.problem?.replace(/[.\s]+$/, ''); // "Roaches in the kitchen, it's disgusting"
+      if (asked === 'impact' && out.notes.impact && before && out.notes.problem?.startsWith(before) && grounded(out.notes.problem.slice(before.length), out.notes.impact, 0)) delete out.notes.problem;
       if (this.loud && !notes.access && out.notes.access && !hasTime(out.notes.access)) delete out.notes.access;
       for (const f of keys) if (out.notes[f]) out.notes[f] = clock(out.notes[f]);
       for (const f of ['location', 'started', 'access']) if (out.notes[f]) out.notes[f] = out.notes[f].replace(/[.\s]+$/, '');
@@ -239,10 +266,12 @@ export class Call extends Phone {
       const extra = kind === 'first' && detail(text), problem = out.notes.problem || notes.problem;
       if (extra && problem && !grounded(extra, facts({ ...notes, ...out.notes }))) out.notes.problem = `${problem.replace(/[.\s]+$/, '')}. ${extra.charAt(0).toUpperCase()}${extra.slice(1)}.`;
       if (!notes.location && !out.notes.location && guess.location) out.notes.location = guess.location; // the toilet is in the bathroom
+      if (!notes.started && !out.notes.started && guess.started && text.split(' ').length < 6) out.notes.started = guess.started; // "Yesterday." when we had moved on
       // What we took from the first half still counts. And an answer is never lost: if nothing in it
       // was understood, it goes under the question we asked.
       for (const f of keys) if (from.known?.[f] && !notes[f] && !out.notes[f]) out.notes[f] = from.known[f];
-      if (out.intent === 'answer' && ['problem', 'impact'].includes(asked) && !notes[asked] && guess[asked]?.includes(' ') && !keys.some((f) => out.notes[f] && out.notes[f] !== notes[f])) out.notes[asked] = guess[asked];
+      if (out.intent === 'answer' && ['problem', 'impact'].includes(asked) && !notes[asked] && (guess[asked]?.includes(' ') || (guess[asked] && feels[lang](guess[asked]))) && !keys.some((f) => out.notes[f] && out.notes[f] !== notes[f])) out.notes[asked] = guess[asked];
+      if (asked === 'problem' && rooms(text)) out.notes.location = rooms(text); // three broken things in three rooms
       const mixUp = kind === 'first' && wrongRoom(text, notes), what = out.notes.problem || notes.problem;
       if (mixUp) { out.notes.location = mixUp.right; if (what) out.notes.problem = putRight(what, mixUp) || what; }
       if (out.notes.problem) out.notes.problem = withoutWhen(out.notes.problem, out.notes.started || notes.started);
@@ -289,9 +318,10 @@ export class Call extends Phone {
     t.turns++;
     if (danger) return this.emergency(danger, text);
     if (t.stage === 'confirm' && (plainYes(text) || (this.loud && yesInNoise(text)))) return this.close();
-    if (await this.findEarlier(text)) return this.save();
+    if (!asksCode(text) && await this.findEarlier(text)) return this.save();
     if (t.kind === 'again' && t.stage === 'interview' && fixed(text)) return this.close(L.glad);
     if (holdOn(text)) { this.silences = -1; this.before = null; this.speak(L.takeTime); return this.save(); }
+    if (this.aside(text)) { this.before = null; return this.save(); }
 
     const work = ready || this.prepare({ ...from, lastAsk: t.lastAsk }, t.lang);
     const heard = await work.heard;
@@ -308,8 +338,10 @@ export class Call extends Phone {
     if (t.stage === 'confirm') return this.afterReadBack(heard.intent, changed, work, text);
 
     if (heard.intent === 'finished' && !t.notes.problem) return this.farewell(L.nothing);
-    if (heard.intent === 'unknown' || (heard.intent !== 'question' && t.asked[t.lastAsk] >= 2)) t.skipped.push(t.lastAsk);
+    if (this.noRepairYet() && heard.intent !== 'question' && (t.asides = (t.asides || 0) + 1) > 3) return this.farewell(L.nothing);
+    if (t.notes.problem && (heard.intent === 'unknown' || (heard.intent !== 'question' && t.asked[t.lastAsk] >= 2))) t.skipped.push(t.lastAsk);
     const next = missing(t);
+    if (t.turns >= MAX_TURNS && !t.notes.problem) return this.farewell(L.nothing);
     if (!next || heard.intent === 'finished' || t.turns >= MAX_TURNS) return this.readBack({ at, notesMs, work });
 
     let line;
@@ -318,6 +350,7 @@ export class Call extends Phone {
     else if (fix) line = `${L.corrected(fix, inShort(t.notes[fix]))} ${L.ask[next]}`;
     else if (heard.intent === 'none') line = `${L.gotIt} ${L.ask[next]}`;
     else if (aboutUs(text, t.lang)) line = `${aboutUs(text, t.lang)} ${L.ask[next]}`;
+    else if (next === 'problem' && !text.includes('?')) line = L.onlyRepairs;
     else line = (await work.line(next)) || `${L.gotIt} ${L.ask[next]}`;
     if (this.inbox.length) return;
     t.lastAsk = next;
