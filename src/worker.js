@@ -82,8 +82,7 @@ async function callerKey(env, from) {
 async function handleVoice(request, env, url) {
   let params = {};
   if (request.method === 'POST') {
-    const form = await request.formData();
-    for (const [k, v] of form) params[k] = v;
+    try { for (const [k, v] of await request.formData()) params[k] = v; } catch { return new Response('bad request', { status: 400 }); }
   }
   if (env.TWILIO_AUTH_TOKEN) {
     const ok = await validTwilioSignature(env.TWILIO_AUTH_TOKEN, request.url, params, request.headers.get('X-Twilio-Signature'));
