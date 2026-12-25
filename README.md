@@ -50,7 +50,7 @@ Measured in the recordings of 6 first calls, placed from a browser in Seoul to T
 | One paragraph of the letter | Llama 3.3 70B. Sentences that claim more than the caller said are removed, and a day or a number that got lost is put back. The rest of the letter is a template |
 | Gas, fire, carbon monoxide | Fixed text. No model is involved |
 
-If a caller mentions a gas smell, a fire or a carbon monoxide alarm, it stops asking questions, tells them to leave and call 911 from outside, and hangs up. For gas that is what [New York City's housing department](https://www.nyc.gov/site/hpd/services-and-information/gas.page) tells tenants to do. RepairLine is not an emergency line, and the site says so.
+If a caller mentions a gas smell, a fire or a carbon monoxide alarm, it does not wait for the end of the story. It speaks at the first pause, or cuts in if there is none, tells them to leave and call 911 from outside, and hangs up. For gas that is what [New York City's housing department](https://www.nyc.gov/site/hpd/services-and-information/gas.page) tells tenants to do. RepairLine is not an emergency line, and the site says so.
 
 ### What it uses from Twilio
 
@@ -83,7 +83,7 @@ The call never asks for a name, an address or a phone number. The greeting says 
 
 ## Tests
 
-- `node --test test/unit.test.mjs`: 45 tests for the rules, dates, checks, letters and limits. No network, no keys.
+- `node --test test/unit.test.mjs`: 46 tests for the rules, dates, checks, letters and limits. No network, no keys.
 - `TWILIO_AUTH_TOKEN=... node test/simulate.mjs https://your-worker.workers.dev`: plays Conversation Relay against a deployed Worker with signed requests, partial transcripts, interruptions, silence, reconnects and key presses. 23 conversations, from a clear request to a caller who answers with one word at a time.
 - Real calls through Twilio, placed from a browser. The caller in the video and on the home page is a computer voice from ElevenLabs, playing recorded lines into the microphone of the normal web page.
 
