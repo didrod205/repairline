@@ -31,8 +31,9 @@ export class Call extends Phone {
     if (path === '/state') return Response.json(view(t));
     if (path === '/events') return Response.json(t.events);
     if (path === '/again') return this.handOver(await request.json());
+    if (path === '/sample') return this.keepAsSample();
     if (path === '/delete') {
-      if (t.live) return new Response('the call is still on', { status: 409 });
+      if (t.live || t.sample) return new Response('not this one', { status: 409 });
       await this.erase();
       return Response.json({ deleted: true });
     }
@@ -60,6 +61,14 @@ export class Call extends Phone {
     await this.save();
     await this.state.storage.setAlarm(t.created + KEEP_PAGE);
   }
+  // Our own test call, for people who want to try the second call without making a first one.
+  // It stays, nobody can delete it, and whoever calls again about it gets a page of their own.
+  async keepAsSample() {
+    Object.assign(this.t, { sample: true, next: null });
+    await this.state.storage.deleteAlarm();
+    await this.save();
+    return Response.json({ sample: true });
+  }
   async erase() { this.t = null; await this.state.storage.deleteAlarm(); await this.state.storage.deleteAll(); }
 
   // ---- a second call about the same repair ------------------------------------------------
@@ -67,8 +76,7 @@ export class Call extends Phone {
   async handOver({ code }) {
     const { created, tz, lang, notes, urgent, earlier } = this.t;
     if (!notes.problem) return Response.json({ found: false }, { status: 404 });
-    this.t.next = code;
-    await this.save();
+    if (!this.t.sample) { this.t.next = code; await this.save(); }
     return Response.json({ code: this.t.code, created, tz, lang, notes, urgent, earlier });
   }
 
@@ -505,6 +513,6 @@ function unecho(a, b) {
 
 // What the page may see.
 function view(t) {
-  const { code, kind, created, tz, callStarted, live, stage, lang, urgent, safety, fixed: done, notes, transcript, letter, es, earlier, next } = t;
-  return { found: true, code, kind, created, tz, callStarted, live, stage, lang, urgent, safety, fixed: done, notes, transcript, letter, es, earlier, next, asking: live && stage === 'interview' ? t.lastAsk : null };
+  const { code, kind, created, tz, callStarted, live, stage, lang, urgent, safety, fixed: done, notes, transcript, letter, es, earlier, next, sample } = t;
+  return { found: true, code, kind, created, tz, callStarted, live, stage, lang, urgent, safety, fixed: done, notes, transcript, letter, es, earlier, next, sample, asking: live && stage === 'interview' ? t.lastAsk : null };
 }

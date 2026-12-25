@@ -13,7 +13,7 @@ const EN = {
   sheet: ['Repair request', 'Second repair request', 'Third repair request', 'Repeated repair request'], urgent: 'URGENT', ask: 'asking now',
   problem: 'What is broken', location: 'Where', started: 'Since when', impact: 'How it affects daily life', access: 'When someone can come', before: 'What the landlord was told before',
   first: 'First request', happened: 'What has happened since', now: 'How it is now',
-  talk: 'The call', agent: 'RepairLine', caller: 'You', cut: '(you cut in)', mycode: 'Your page code', opens: 'Keep it private. It opens this page for 30 days.', edit: 'Edit text', edited: 'Done',
+  talk: 'The call', agent: 'RepairLine', caller: 'You', cut: '(you cut in)', mycode: 'Your page code', opens: 'Keep it private. It opens this page for 30 days.', ours: 'Our own sample request. Call again about it, and you get a page of your own.', edit: 'Edit text', edited: 'Done',
   fill: 'Add your details', fillnote: 'They stay in this browser and are never sent to us.', next: 'Add your name and address', name: 'Your name', addr: 'Your address and unit', lord: 'Landlord or property manager',
   copy: 'Copy letter', copied: 'Copied', print: 'Print or PDF', mail: 'Email it',
   blanks: 'Your name and address are still blank in the letter.', paste: 'Paste it into an email, a text message, or your tenant portal.', paper: 'If you hand it over, ask them to sign and date your copy.',
@@ -40,7 +40,7 @@ const ES = {
   sheet: ['Solicitud de reparación', 'Segunda solicitud de reparación', 'Tercera solicitud de reparación', 'Nueva solicitud de reparación'], urgent: 'URGENTE', ask: 'preguntando',
   problem: 'Qué está dañado', location: 'Dónde', started: 'Desde cuándo', impact: 'Cómo afecta el día a día', access: 'Cuándo puede ir alguien', before: 'Lo que ya sabe el dueño',
   first: 'Primera solicitud', happened: 'Qué ha pasado desde entonces', now: 'Cómo está ahora',
-  talk: 'La llamada', agent: 'RepairLine', caller: 'Usted', cut: '(usted interrumpió)', mycode: 'Su código', opens: 'No lo comparta. Abre esta página por 30 días.', edit: 'Editar texto', edited: 'Listo',
+  talk: 'La llamada', agent: 'RepairLine', caller: 'Usted', cut: '(usted interrumpió)', mycode: 'Su código', opens: 'No lo comparta. Abre esta página por 30 días.', ours: 'Es nuestra solicitud de muestra. Llame otra vez por ella y tendrá su propia página.', edit: 'Editar texto', edited: 'Listo',
   fill: 'Agregue sus datos', fillnote: 'Se quedan en este navegador y nunca nos llegan.', next: 'Agregar su nombre y dirección', name: 'Su nombre', addr: 'Su dirección y apartamento', lord: 'Dueño o administrador',
   copy: 'Copiar carta', copied: 'Copiada', print: 'Imprimir o PDF', mail: 'Por correo',
   blanks: 'Su nombre y su dirección todavía están en blanco en la carta.', paste: 'Péguela en un correo, en un mensaje de texto o en el portal del edificio.', paper: 'Si la entrega en persona, pida que firmen y pongan la fecha en su copia.',
@@ -174,7 +174,7 @@ function drawTicket() {
     : !t.callStarted ? 'dial' : t.stage === 'done' && t.letter ? 'done' : t.letter ? 'early' : 'empty';
   setText($('status'), t.safety ? [w.safety[t.safety]] : s === 'talk' ? [w.q[t.asking] || w.q.problem, w.s.talk[1]] : w.s[s]);
   $('status').classList.toggle('danger', !!t.safety);
-  $('mycode').replaceChildren(w.mycode, el('b', '', spaced(t.code)), t.live ? '' : el('span', '', w.opens));
+  $('mycode').replaceChildren(w.mycode, el('b', '', spaced(t.code)), t.live ? '' : el('span', '', t.sample ? w.ours : w.opens));
   $('finish').classList.toggle('end', t.stage === 'confirm'); // everything is in, now it is the thing to press
   barText();
   for (const n of document.querySelectorAll('[data-i]')) if (!n.dataset.busy) n.textContent = w[n.dataset.i];
@@ -208,7 +208,7 @@ function drawAgain(t, w, over) {
   if (t.next) $('newerlink').replaceChildren(link(t.next, w.open(spaced(t.next))));
   $('earlier').hidden = !t.earlier.length;
   $('earlierlist').replaceChildren(...t.earlier.map((e) => { const li = el('li'); li.append(link(e.code, `${day(e.created, w, t.tz)}, no. ${spaced(e.code)}`)); return li; }));
-  $('keep').hidden = !over;
+  $('keep').hidden = !over || t.sample;
   $('keeptext').textContent = w.keep(day(t.created + 30 * DAY, w, t.tz));
 }
 
@@ -442,6 +442,7 @@ else {
   const rest = replay(first, new Sheet($('sample')));
   new Sheet($('sample2')).draw(second, EN, { face: 'letter', ...secondLetter(first, second) });
   $('lines2').append(...second.lines.map((x) => lineNode(x, TEST)));
+  $('try').href = `/t/${first.code}`;
   const days = Math.round((second.created - first.created) / DAY);
   redraw = () => {
     rest();

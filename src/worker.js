@@ -29,6 +29,7 @@ export default {
     }
     let m = path.match(/^\/api\/t\/(\d{6})$/);
     if (m && ['GET', 'DELETE'].includes(request.method)) return onRequestPage(request, env, m[1]);
+    if (m && request.method === 'POST' && operator(env, request)) return call(env, m[1]).fetch('https://call/sample'); // our own test call stays
     m = path.match(/^\/api\/log\/(\d{6})$/); // for the operator: timing of one call
     if (m) return operator(env, request) ? noStore(await call(env, m[1]).fetch('https://call/events')) : refuse('Not found', 404);
     if (path === '/token' && request.method === 'POST') return browserToken(request, env);

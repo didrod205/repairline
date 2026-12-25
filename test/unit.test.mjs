@@ -296,7 +296,7 @@ async function onTheLine(t, init = {}) {
   t.mock.timers.reset(); t.mock.timers.enable({ apis: ['setTimeout'] });
   const sent = [], ok = { fetch: async () => Response.json({ ok: true }) }, by = (stub) => ({ idFromName: (x) => x, get: () => stub });
   const env = { BUDGET: by(ok), CALLS: by({ fetch: async () => new Response('', { status: 404 }) }) };
-  const storage = { get: async () => null, put: async () => {}, setAlarm: async () => {} };
+  const storage = { get: async () => null, put: async () => {}, setAlarm: async () => {}, deleteAlarm: async () => {} };
   const call = new Call({ storage, waitUntil() {} }, env);
   await call.init({ code: '123456', web: 'browser', ai: false, tz: 'America/Los_Angeles', lang: 'en', greeting: 'Hi. What needs fixing?', ...init });
   call.ws = { send: (m) => sent.push(JSON.parse(m)) };
@@ -354,6 +354,15 @@ test('thanks over the goodbye does not open the call again', async (t) => {
   assert.equal(said('caller').at(-1), 'Yes. Perfect. Thank you.');
   assert.equal(call.t.stage, 'done');
   assert.match(call.t.letter.text, /homework/);
+});
+
+test('our sample request stays as it is, whoever calls again about it', async (t) => {
+  const { call, says } = await onTheLine(t); await says('The oven is broken since Monday.'); Object.assign(call.t, { live: false });
+  const ask = async (path, body) => call.fetch(new Request(`https://call${path}`, { method: 'POST', body: JSON.stringify(body) }));
+  await ask('/again', { code: '111111' }); assert.equal(call.t.next, '111111');
+  await ask('/sample'); assert.equal(call.t.next, null);
+  assert.match((await (await ask('/again', { code: '222222' })).json()).notes.problem, /oven is broken/); assert.equal(call.t.next, null);
+  assert.equal((await ask('/delete')).status, 409); assert.ok(call.t.sample);
 });
 
 test('after the daily limit only an invited caller gets in', async () => {

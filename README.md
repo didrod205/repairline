@@ -22,6 +22,8 @@ In the 2023 American Housing Survey about one in five renter households in the U
 
 **Things to try:** interrupt it, change your mind about the room, switch to Spanish in the middle, ask "are you a real person?", or press `#` to finish early.
 
+**To try the second call without making a first one,** open [our sample request](https://repairline.elab-studio.com/t/322846) and press "Call again about this". On a phone, say you called before and give its code, 322 846. You get a page of your own.
+
 ## How it works
 
 ![Architecture: phone or browser, Twilio, a Cloudflare Worker with one Durable Object per call, Workers AI, and the page.](docs/architecture.png)
@@ -75,11 +77,11 @@ If a caller mentions a gas smell, a fire or a carbon monoxide alarm, it stops as
 
 ## Privacy
 
-The call never asks for a name, an address or a phone number. The greeting says it is an AI and that it transcribes the call. RepairLine does not record audio. The transcript is deleted after 24 hours, and the page after 30 days or as soon as the caller presses delete. The number a call comes from is only used as a keyed hash, for the daily limit.
+The call never asks for a name, an address or a phone number. The greeting says it is an AI and that it transcribes the call. RepairLine does not record audio. The transcript is deleted after 24 hours, and the page after 30 days or as soon as the caller presses delete. Only our own sample request stays. The number a call comes from is only used as a keyed hash, for the daily limit.
 
 ## Tests
 
-- `node --test test/unit.test.mjs`: 41 tests for the rules, dates, checks, letters and limits. No network, no keys.
+- `node --test test/unit.test.mjs`: 42 tests for the rules, dates, checks, letters and limits. No network, no keys.
 - `TWILIO_AUTH_TOKEN=... node test/simulate.mjs https://your-worker.workers.dev`: plays Conversation Relay against a deployed Worker with signed requests, partial transcripts, interruptions, silence, reconnects and key presses. 23 conversations, from a clear request to a caller who answers with one word at a time.
 - Real calls through Twilio, placed from a browser. The caller in the video and on the home page is a computer voice from ElevenLabs, playing recorded lines into the microphone of the normal web page.
 
@@ -93,7 +95,7 @@ You need a Cloudflare account, a Twilio account with a voice number, Python 3 an
 2. Add the secret `TWILIO_AUTH_TOKEN` to the Worker. Without it, signatures are not checked.
 3. In the Twilio Console, accept the AI features addendum under Voice settings, which Conversation Relay requires, and set the number's voice webhook to `https://<your-worker>/voice` (POST).
 4. For browser calls, create a TwiML App with the same webhook and an API key, and add `TWILIO_ACCOUNT_SID`, `TWILIO_API_KEY`, `TWILIO_API_SECRET` and `TWILIO_APP_SID` as secrets.
-5. Optional secrets: with `ADMIN_KEY`, `GET /api/log/<code>` returns the timings of a call. `GUEST_CODE` is six digits that let a caller in after the daily limit, on the keypad or as `?guest=` in the link.
+5. Optional secrets: with `ADMIN_KEY`, `GET /api/log/<code>` returns the timings of a call, and `POST /api/t/<code>` keeps a test call of yours as a sample that does not expire. `GUEST_CODE` is six digits that let a caller in after the daily limit, on the keypad or as `?guest=` in the link.
 
 | File | |
 | --- | --- |
