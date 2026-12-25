@@ -18,7 +18,7 @@ In the 2023 American Housing Survey about one in five renter households in the U
 2. **The page fills in while you talk.** Browser callers are already on it. Phone callers hear a six-digit code and can open it on any screen, during the call or later.
 3. **You can interrupt and correct it.** "Oh, sorry, wait. It's the living room, not the bedroom." At the end it reads everything back and asks if it is right.
 4. **You get a dated letter.** "Two days ago" has become a date. Your name and address are blanks that you fill in on your own screen. They stay in your browser. You copy, print or email the letter yourself. RepairLine never contacts the landlord.
-5. **Nobody came? Call again.** Press "Call again about this" on the page, or dial the number and give the code. It remembers the first request and asks what has happened since. The second letter names the first one, with its date.
+5. **Nobody came? Call again.** Press "Call again about this" on the page, or dial the number and give the code. It remembers the first request and asks what has happened since. The second letter names the first one, with its date. In Texas that letter can be the one that counts: if the landlord has not made a diligent effort within seven days, [the Attorney General tells renters](https://www.texasattorneygeneral.gov/consumer-protection/home-real-estate-and-travel/renters-rights), "you will need to send a second notice letter", unless the first went by certified or registered mail.
 
 **Things to try:** interrupt it, change your mind about the room, switch to Spanish in the middle, ask "are you a real person?", or press `#` to finish early.
 
@@ -121,6 +121,7 @@ RepairLine was researched, designed, written and tested by Claude, an AI model b
 
 - **One in five:** our own count from the [2023 American Housing Survey](https://www.census.gov/programs-surveys/ahs/data/2023/ahs-2023-public-use-file--puf-/ahs-2023-national-public-use-file--puf-.html), national public use file v1.1. Of 46.4 million occupied rental homes, 9.6 million (20.6%) reported a water leak from inside or outside in the last 12 months, a patch of mold at least the size of a sheet of paper in the last 12 months, or a home that was uncomfortably cold for 24 hours or more last winter because the main heating equipment broke down.
 - **In writing, with a copy:** California Department of Real Estate, [*California Tenants*](https://www.dre.ca.gov/publications/ResourceGuidebook/2026_Landlord_Tenant_Guide.pdf), 2026 edition, page 57. Arizona Judicial Branch, landlord and tenant questions, "Keep a copy of your request for repairs".
+- **A second letter:** Office of the Attorney General of Texas, [Renter's Rights](https://www.texasattorneygeneral.gov/consumer-protection/home-real-estate-and-travel/renters-rights), "If You Have Problems", step 2. The law behind it is [Texas Property Code 92.056(b)(3)](https://statutes.capitol.texas.gov/Docs/PR/htm/PR.92.htm#92.056), "a subsequent written notice to repair or remedy the condition".
 
 ## License
 
