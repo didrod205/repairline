@@ -142,9 +142,6 @@ function show(id) { for (const m of ['home', 'ticket', 'gone']) $(m).hidden = m 
 
 async function openTicket(code) {
   Object.assign(page, { code, t: null, drawn: 0, mine: {}, area: null });
-  $('lines').replaceChildren();
-  page.sheet = new Sheet($('sheet'));
-  page.sheet.no.append(editButton);
   $('lang').hidden = true; // from here on the page speaks the language of the call
   let misses = 0;
   while (page.code === code) {
@@ -154,6 +151,11 @@ async function openTicket(code) {
       if (page.code !== code) return;
       if (r.status === 404 || r.status === 429) { if (!page.t && ++misses > (line.call ? 20 : 0)) { show('gone'); return; } } else if (r.ok) {
         const t = await r.json();
+        if (!page.t) { // calling again: the first letter stays up until the new page has something to show
+          $('lines').replaceChildren();
+          page.sheet = new Sheet($('sheet'));
+          page.sheet.no.append(editButton);
+        }
         page.t = t;
         drawTicket();
         const age = Date.now() - (t.transcript.at(-1)?.at || t.created);
