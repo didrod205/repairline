@@ -150,8 +150,8 @@ const SCENARIOS = {
     const first = await new SimulatedCall('').dial(); first.settle = 500; await first.say('The heater in the living room is broken since Monday.'); await first.hangUp();
     await (await c.dial()).say('Hi, I called you a few days ago, and nobody came.'); await c.say('Yeah.'); expect(c, /listening/i.test(c.last), 'waits for the code');
     await c.say(`It's ${first.code.slice(0, 3).split('').join(' ')}`, { quick: true }); await sleep(900); await c.say(first.code[3], { quick: true }); await sleep(600); await c.say(first.code[4], { quick: true }); await sleep(600); await c.say(`${first.code[5]}.`);
-    expect(c, /heater/i.test(c.last), 'puts the pieces together'); await c.say("Nobody came. It's the same, still freezing in there."); await c.say('Yep, that is right. Thanks.');
-    const t = await c.hangUp(); expect(c, t.kind === 'again' && t.stage === 'done' && /nobody came/i.test(t.notes.happened) && /freezing/i.test(t.notes.now), 'second letter');
+    expect(c, /heater/i.test(c.last), 'puts the pieces together'); await c.say("Nobody came. It's the same, still freezing in there."); expect(c, /days and times/.test(c.last), 'asks what the first call left out'); await c.say('Any evening.'); await c.say('Yep, that is right. Thanks.');
+    const t = await c.hangUp(); expect(c, t.kind === 'again' && t.stage === 'done' && /nobody came/i.test(t.notes.happened) && /freezing/i.test(t.notes.now) && /any evening/i.test(t.notes.access), 'second letter');
   },
   async keypad(c) {
     await (await c.dial()).say('I have a code from my last call.'); await c.press('111111'); expect(c, /can't find/i.test(c.last), 'wrong code'); await c.say('No, I lost it.'); expect(c, /What needs fixing/.test(c.last), 'starts fresh');

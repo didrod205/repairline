@@ -69,8 +69,8 @@ test('a place is a place', () => {
 test('short words that are not answers', () => {
   for (const text of ['Hold on.', 'Hold on a second.', 'One moment, please.', 'Wait.', 'Un momento, por favor.', 'Espere un momento.']) assert.ok(L.holdOn(text), text);
   for (const text of ['Wait, it was Wednesday.', 'One room.', 'Just the kitchen.', 'Un cuarto']) assert.ok(!L.holdOn(text), text);
-  assert.ok(L.goodbye("That's all, thanks. Bye!")); assert.ok(!L.goodbye('Thanks.')); for (const text of ['Yes.', "Yep, that's right. Thanks.", 'No.', 'Not really.', 'Sí, gracias.']) assert.ok(L.noAnswer(text), text);
-  for (const text of ['Yes, the kitchen', 'No hot water.', 'No heat at all.', 'Nothing.', 'Good luck sleeping in there']) assert.ok(!L.noAnswer(text), text);
+  assert.ok(L.goodbye("That's all, thanks. Bye!")); assert.ok(!L.goodbye('Thanks.')); for (const text of ['Yes.', "Yep, that's right. Thanks.", 'Yep, that is right. Thanks.', 'No.', 'Not really.', 'Sí, gracias.']) assert.ok(L.noAnswer(text), text);
+  for (const text of ['Yes, the kitchen', 'No hot water.', 'No heat at all.', 'Nothing.', 'That is the kitchen.', 'Good luck sleeping in there']) assert.ok(!L.noAnswer(text), text);
 });
 
 test('what the recognizer drops comes back', () => each(L.heardRight, [

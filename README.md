@@ -71,7 +71,7 @@ If a caller mentions a gas smell, a fire or a carbon monoxide alarm, it stops as
 - **Silence:** it asks once if you are still there, then saves what it has and says goodbye.
 - **A noisy room:** after two false interruptions it asks you to speak up and stops letting noise cut it off.
 - **It is not a repair:** a landlord on the line, a joke, or "I'm just testing" gets a straight answer from code, not "I'm sorry to hear that".
-- **A slow or failing model:** each request has a deadline, a stand-in (GLM 4.7 Flash for notes, Llama 3.1 8B for short lines), and a scripted line after that. With every model switched off, 22 of the 23 test conversations below still pass. The other one asks something the caller had already answered.
+- **A slow or failing model:** each request has a deadline, a stand-in (GLM 4.7 Flash for notes, Llama 3.1 8B for short lines), and a scripted line after that. With every model switched off, all 23 test conversations below still pass.
 - **Our server is down:** the number falls back to a short message that says so.
 - **Cost:** 4.5 minutes per call, 45 minutes and 8,000 Workers AI neurons per day, 12 calls per phone and 8 per browser visitor, and a stop when less than $12 of Twilio credit is left. Past the neuron limit the call goes on without a model. Past the other limits, people you invited can still get in with a guest code on the keypad.
 

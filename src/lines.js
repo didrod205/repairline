@@ -486,7 +486,7 @@ export const hasTime = (text) => TIME.test(text);
 export const notQuite = (text) => /^(?:(?:um|uh|oh|well|hmm|eh|pues)[,. ]+)*(almost|not (quite|exactly|really)|no|nope|wait|hold on|casi|espere|no del todo)(?!\p{L})/iu.test(text.trim());
 
 // "Yep, thanks." is not where the leak is.
-const NOTHING = /^(?:(?:um|uh|oh|well|yes|yeah|yep|yup|no|nope|nah|not (?:really|quite)|almost|okay|ok|all ?right|sure|right|correct|exactly|perfect|great|good|cool|thanks?|thank you|so much|very much|bye|goodbye|that'?s (?:right|all|it|great)|eh|pues|s[ií]|correcto|exacto|perfecto|muchas|gracias|bueno|vale|está bien|así es|adi[oó]s|nada más|eso es todo|no del todo|casi)(?!\p{L})[,.! ]*)+$/iu;
+const NOTHING = /^(?:(?:um|uh|oh|well|yes|yeah|yep|yup|no|nope|nah|not (?:really|quite)|almost|okay|ok|all ?right|sure|right|correct|exactly|perfect|great|good|cool|thanks?|thank you|so much|very much|bye|goodbye|(?:that|it)(?:'?s| is) (?:right|all|it|great|correct|fine|good)|eh|pues|s[ií]|correcto|exacto|perfecto|muchas|gracias|bueno|vale|está bien|así es|adi[oó]s|nada más|eso es todo|no del todo|casi)(?!\p{L})[,.! ]*)+$/iu;
 export const noAnswer = (text) => NOTHING.test(text.trim());
 export const goodbye = (text) => closing(text) && whole("bye|goodbye|that'?s (all|it)|adi[oó]s|hasta luego|eso es todo|nada más").test(text);
 // "Hold on a second." We wait.
