@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RepairLine: say what’s broken, get it in writing</title>
+<meta name="description" content="An AI phone line for tenants. Describe a repair problem in your own words, in English or Spanish, and get a dated repair request for your landlord.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M2 3h28v22H15l-7 6v-6H2z' fill='%2317191c'/%3E%3Cpath d='M8 9.5h16M8 14.5h16M8 19.5h9' stroke='%23fff' stroke-width='2.6'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;600;700;800&display=swap">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+
+<header class="top"><div class="wrap">
+  <a class="brand" href="/"><svg viewBox="0 0 32 32" aria-hidden="true"><path fill="currentColor" d="M2 3h28v22H15l-7 6v-6H2z"/><path fill="none" stroke="#eceef0" stroke-width="2.6" d="M8 9.5h16M8 14.5h16M8 19.5h9"/></svg>RepairLine</a>
+  <button class="link" id="lang" lang="es">Ver en español</button>
+</div></header>
+
+<div class="bar" id="bar" hidden><div class="wrap">
+  <span class="dot"></span><span class="t" id="bartext">Calling</span><span class="mic"><span id="mictext">Your mic</span> <span class="lvl"><i id="lvl"></i></span></span><span class="sp"></span>
+  <button class="btn" id="mute">Mute</button><button class="btn" id="finish">Finish and get my letter</button>
+</div></div>
+
+<main id="home" hidden>
+  <div class="wrap hero">
+    <section>
+      <h1 data-es="Diga qué está dañado. Téngalo por escrito para el dueño.">Say what’s broken. Get it in writing for your landlord.</h1>
+      <p class="lead" data-es="Una línea telefónica para inquilinos, atendida por una inteligencia artificial. Explique el problema con sus palabras, en español o en inglés. Al colgar, queda escrita una solicitud de reparación con fecha. Usted le pone su nombre y la envía.">A phone line for tenants, answered by an AI. Describe the problem in your own words, in English or Spanish. When you hang up, a dated repair request is written. You add your name and send it.</p>
+      <div class="calls">
+        <button class="callbtn" id="call"><span class="big" data-es="Llamar desde este navegador">Call from this browser</span><span class="small" data-es="Hablar en este navegador">Talk in this browser instead</span></button>
+        <p class="dial"><span class="big" data-es="o marque">or dial</span> <a href="tel:+15055945432"><span class="small" data-es="Llamar al">Call</span> +1 (505) 594-5432</a></p>
+      </div>
+      <p class="msg" id="msg" role="alert" hidden></p>
+      <p class="fine" data-es="No le cobramos nada y no necesita cuenta. Toma de uno a dos minutos. Su navegador le pedirá usar el micrófono. La llamada nunca le pide su nombre ni su dirección. No es asesoría legal.">No charge from us, no account. It takes one to two minutes. Your browser will ask to use the microphone. The call never asks for your name or address. Not legal advice.</p>
+      <form class="open" id="open">
+        <label for="code" data-es="¿Ya llamó? Escriba su código de seis números">Already called? Enter your 6-digit page code</label>
+        <input id="code" inputmode="numeric" maxlength="7" autocomplete="off" placeholder="000 000">
+        <button class="btn" data-es="Abrir mi carta">Open my letter</button>
+      </form>
+    </section>
+    <figure class="sample">
+      <figcaption><span data-es="Nuestra propia llamada de prueba, en inglés. Quien llama es una voz de computadora.">Our own test call. The caller is a computer voice.</span><span class="key"><i class="me"></i><span data-es="Quien llama">Caller</span> <i></i>RepairLine</span></figcaption>
+      <div class="player">
+        <button id="play" disabled><svg viewBox="0 0 16 16" aria-hidden="true"><path class="tri" d="M3 1.5v13l11-6.5z"/><path class="sq" d="M3 3h10v10H3z"/></svg><span id="playtext">Hear the call</span></button>
+        <div class="wave" id="wave" aria-hidden="true"></div>
+        <span class="time" id="time"></span>
+      </div>
+      <p class="cc" id="cc" hidden></p>
+      <div id="sample"></div>
+      <audio id="sound"></audio>
+    </figure>
+  </div>
+  <div class="second"><div class="wrap">
+    <section>
+      <h2 data-es="¿Nadie vino? Llame otra vez.">Nobody came? Call again.</h2>
+      <p data-es="En la página de su carta, toque “Llamar otra vez por esto”. O marque el número y dé su código. RepairLine recuerda la primera solicitud, pregunta qué ha pasado desde entonces y escribe una segunda carta que menciona la fecha de la primera.">On your letter page, press “Call again about this”. Or dial the number and give your page code. RepairLine remembers the first request, asks what has happened since, and writes a second letter that names the date of the first.</p>
+      <div class="talk"><ol id="lines2"></ol></div>
+    </section>
+    <figure class="sample"><figcaption id="later"></figcaption><div id="sample2"></div></figure>
+  </div></div>
+  <div class="wrap how">
+    <h2 data-es="Lo que conviene saber">Good to know</h2>
+    <dl>
+      <div><dt data-es="Si huele a gas o ve fuego">If you smell gas or see fire</dt><dd data-es="Salga ya y llame al 911 desde afuera. No llame primero a RepairLine. Si alguien menciona gas o fuego en la llamada, deja de preguntar y le dice que salga y llame al 911.">Leave now and call 911 from outside. Do not call RepairLine first. If a caller mentions gas or fire, it stops asking questions and tells them to leave and call 911.</dd></div>
+      <div><dt data-es="Usted habla, RepairLine toma nota">You talk, it takes notes</dt><dd data-es="Pregunta solo lo que falta y al final se lo repite todo. Diga que sí, o diga qué hay que cambiar.">It asks only for what is still missing, then reads everything back to you. Say yes, or say what to change.</dd></div>
+      <div><dt data-es="Usted envía la carta">You send the letter</dt><dd data-es="Agregue su nombre y dirección en su propia pantalla, y luego cópiela, imprímala o mándela por correo. RepairLine nunca se comunica con el dueño.">Add your name and address on your own screen, then copy, print or email it. RepairLine never contacts your landlord.</dd></div>
+      <div><dt data-es="La carta sale en inglés">You can speak Spanish</dt><dd data-es="Hable en español cuando quiera. El dueño recibe la carta en inglés, y usted ve la misma carta en español.">Speak Spanish at any point. The letter comes out in English for the landlord, with a Spanish copy for you.</dd></div>
+      <div><dt data-es="No necesita un teléfono inteligente">No smartphone needed</dt><dd data-es="Llame desde cualquier teléfono. Le damos un código de seis números, y con él puede abrir la carta después en cualquier pantalla.">Call from any phone. You hear a six-digit page code, and with it you can open the letter later on any screen.</dd></div>
+      <div id="privacy"><dt data-es="Qué pasa con su llamada">What happens to your call</dt><dd data-es="Se transcribe mientras usted habla y nunca se graba. La transcripción se borra después de 24 horas y su página después de 30 días, o en cuanto usted la borre.">It is transcribed while you talk, never recorded. The transcript is deleted after 24 hours and your page after 30 days, or as soon as you press delete.</dd></div>
+    </dl>
+  </div>
+</main>
+
+<main id="ticket" class="wrap ticket" hidden>
+  <header><p class="status" id="status" role="status"></p><p class="mycode" id="mycode"></p></header>
+  <section id="paper">
+    <div class="seg" id="seg" hidden><button class="btn dark" id="en">English</button><button class="btn" id="es">Español</button></div>
+    <div id="sheet"></div>
+  </section>
+  <aside>
+    <section class="fill" id="fill" hidden>
+      <h2 data-i="fill"></h2>
+      <p data-i="fillnote"></p>
+      <label><span data-i="name"></span><input id="f-name" autocomplete="name"></label>
+      <label><span data-i="addr"></span><input id="f-addr" autocomplete="street-address"></label>
+      <label><span data-i="lord"></span><input id="f-lord" autocomplete="off"></label>
+      <button class="btn go" id="copy" data-i="copy"></button>
+      <p id="copynote"></p>
+      <div class="acts"><button class="btn" id="mail" data-i="mail"></button><button class="btn" id="print" data-i="print"></button></div>
+    </section>
+    <section class="again" id="again" hidden>
+      <h2 data-i="again"></h2>
+      <p data-i="againtext"></p>
+      <button class="btn" id="recall" data-i="recall"></button>
+      <p class="msg" id="recallmsg" role="alert" hidden></p>
+      <p class="or" id="ordial"></p>
+    </section>
+    <section class="again" id="newer" hidden><h2 data-i="newer"></h2><p id="newerlink"></p></section>
+    <section class="again" id="earlier" hidden><h2 data-i="earlier"></h2><ul id="earlierlist"></ul></section>
+    <section class="talk" id="talk"><h2 data-i="talk"></h2><ol id="lines"></ol></section>
+    <p class="keep" id="keep" hidden><span id="keeptext"></span> <button class="link" id="del" data-i="del"></button></p>
+  </aside>
+  <div class="todo" id="todo" hidden><button class="btn go" id="next"></button></div>
+</main>
+
+<main id="gone" class="wrap gone" hidden>
+  <h1 data-es="No hay ninguna solicitud con este código">No request with this code</h1>
+  <p data-es="Las páginas se borran 30 días después de la llamada, o cuando quien llamó las borra. Revise el código, o empiece de nuevo.">Pages are deleted 30 days after the call, or when the caller deletes them. Check the code, or start again.</p>
+  <p><a href="/" data-es="Ir al inicio">Go to the start page</a></p>
+</main>
+
+<footer class="foot"><div class="wrap">
+  <span data-es="RepairLine escribe solicitudes de reparación. No da asesoría legal y no es una línea de emergencia.">RepairLine writes repair requests. It is not legal advice and it is not an emergency line.</span>
+  <nav><a href="/#privacy" data-es="Privacidad">Privacy</a><a href="mailto:hello@elab-studio.com">hello@elab-studio.com</a><a href="https://github.com/didrod205/repairline" data-es="Código fuente">Source code</a></nav>
+</div></footer>
+
+<script src="/app.js" type="module"></script>
+</body>
+</html>

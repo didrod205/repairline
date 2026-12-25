@@ -1,0 +1,264 @@
+// The rules that run without a model. node --test test/
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import * as L from '../src/lines.js';
+import * as T from '../src/letter.js';
+import { callerZone } from '../src/twilio.js';
+import { Call } from '../src/call.js';
+
+const each = (fn, cases) => { for (const [input, want] of cases) assert.deepEqual(fn(input), want, JSON.stringify(input)); };
+const DEC24 = Date.UTC(2026, 11, 25, 3); // Thursday evening, December 24, from New York to Los Angeles
+
+test('emergencies stop the interview, look-alikes do not', () => each(L.safetyKind, [
+  ['I smell gas in my kitchen, like rotten eggs', 'gas'], ['Huele a gas en la cocina', 'gas'], ['It smells like rotten eggs in here', 'gas'],
+  ['My carbon monoxide alarm is going off', 'co'], ['La alarma de monóxido se activó', 'co'],
+  ["There's a fire in my kitchen", 'fire'], ['The outlet has a burning smell', 'fire'], ['Sale humo del enchufe', 'fire'],
+  ['My gas stove does not light', null], ["I don't smell gas or anything", null], ['No huele a gas', null], ['The CO detector is missing', null],
+  ['The fire escape is broken', null], ['The smoke alarm keeps chirping', null], ['My fireplace is cracked', null],
+]));
+
+test('the language follows the words, not only the label', () => {
+  assert.equal(L.pickLang('en', 'es', 'Hola, la estufa no prende'), 'es');
+  assert.equal(L.pickLang('en', 'en', 'desde el lunes'), 'es');
+  assert.equal(L.pickLang('en', 'es', 'Tuesday'), 'en');
+  assert.equal(L.pickLang('es', 'en', 'okay'), 'es');
+  assert.equal(L.pickLang('es', 'en', 'can we do this in English, it is easier for my husband'), 'en');
+});
+
+test('questions about us get a fixed answer, and are not taken down as a problem', () => {
+  for (const [text, answer, rest] of [
+    ['Are you a real person?', /AI assistant/, ''], ['It started Monday. Can he evict me for this?', /legal advice/, 'It started Monday.'],
+    ['My heater is broken, can you call my landlord?', /can't contact/, 'My heater is broken'], ['Is this being recorded?', /not recorded/, ''],
+    ['Is this free?', /free/, ''], ['¿Usted es una persona real?', /inteligencia artificial/, ''], ['¿Me pueden echar por esto?', /consejos legales/, ''],
+  ]) { assert.match(L.aboutUs(text, text.includes('¿') ? 'es' : 'en'), answer); assert.equal(L.ownWords(text), rest); }
+  for (const text of ['He said he would evict me if I complain.', 'The real problem is the sink.', 'Can someone come on Monday?', 'I pay rent every month and nothing works']) assert.equal(L.aboutUs(text), undefined, text);
+});
+
+test('short words that are not answers', () => {
+  for (const text of ['Hold on.', 'Hold on a second.', 'One moment, please.', 'Wait.', 'Un momento, por favor.', 'Espere un momento.']) assert.ok(L.holdOn(text), text);
+  for (const text of ['Wait, it was Wednesday.', 'One room.', 'Just the kitchen.', 'Un cuarto']) assert.ok(!L.holdOn(text), text);
+  assert.ok(L.goodbye("That's all, thanks. Bye!")); assert.ok(!L.goodbye('Thanks.')); for (const text of ['Yes.', "Yep, that's right. Thanks.", 'No.', 'Not really.', 'Sí, gracias.']) assert.ok(L.noAnswer(text), text);
+  for (const text of ['Yes, the kitchen', 'No hot water.', 'No heat at all.', 'Nothing.', 'Good luck sleeping in there']) assert.ok(!L.noAnswer(text), text);
+});
+
+test('what the recognizer drops comes back', () => each(L.heardRight, [
+  ["Hi. My bedroom heater's working 2 days ago.", 'Hi. My bedroom heater stopped working 2 days ago.'], ['The dryers working last night', 'The dryer stopped working last night'],
+  ['Hi. My bedroom heater stopped work. 2 days ago.', 'Hi. My bedroom heater stopped working 2 days ago.'], ['The oven stopped work', 'The oven stopped working'],
+  ["The heater's working now", "The heater's working now"], ['It stopped working two days ago', 'It stopped working two days ago'], ["Nobody's working on it", "Nobody's working on it"],
+]));
+
+test('the end of a word can be repaired, the meaning cannot', () => {
+  const kid = 'The kid are doing their homework with their coats on.', kids = 'The kids are doing their homework with their coats on.';
+  assert.equal(L.repaired(kid, kids), kids);
+  assert.equal(L.repaired('The are sleeping in one room', 'They are sleeping in one room'), 'They are sleeping in one room');
+  for (const [own, note] of [["We can't use the sink", 'We can use the sink'], ['It is worse now', 'It is worse no'], ['Nobody came', 'Somebody came'], [kids, 'The kids do homework in coats'], [kids, undefined]]) assert.equal(L.repaired(own, note), own);
+});
+
+test('the date is noted once', () => {
+  assert.equal(L.withoutWhen('Living room heater stopped working two days ago', 'two days ago'), 'Living room heater stopped working');
+  assert.equal(L.withoutWhen('The pipe has been leaking since last Thursday. It gets worse at night.', 'since last Thursday'), 'The pipe has been leaking. It gets worse at night.');
+  assert.equal(L.withoutWhen('El calentador no sirve desde el lunes', 'desde el lunes'), 'El calentador no sirve');
+  assert.equal(L.withoutWhen('It started last Thursday and gets worse', 'last Thursday'), 'It started last Thursday and gets worse');
+  assert.equal(L.withoutWhen('Heater stopped working two days ago.', '2 days ago'), 'Heater stopped working.');
+  assert.equal(L.withoutWhen('Broken since Monday', 'since Monday'), 'Broken since Monday');
+  assert.equal(L.withoutWhen('The radiator is banging. It started about a week ago.', 'about a week ago'), 'The radiator is banging.');
+  assert.equal(L.withoutWhen('It started about a week ago and it is louder now', 'about a week ago'), 'It started about a week ago and it is louder now');
+  assert.equal(L.withoutWhen('La estufa no prende. Empezó el lunes.', 'el lunes'), 'La estufa no prende.');
+});
+
+test('a note reads like a sentence', () => each(L.withThe, [
+  ['Bedroom heater stopped working', 'The bedroom heater stopped working'], ['Pipe under my kitchen sink is leaking', 'The pipe under my kitchen sink is leaking'], ['AC is broken', 'The AC is broken'],
+  ['Carbon monoxide alarm is going off right now', 'The carbon monoxide alarm is going off right now'], ['CO alarm is beeping', 'The CO alarm is beeping'],
+  ['Front door lock does not lock', 'The front door lock does not lock'], ['Washing machine hose drips', 'The washing machine hose drips'], ['Water heater went out', 'The water heater went out'],
+  ['My oven is broken', 'My oven is broken'], ['The oven is broken', 'The oven is broken'], ['Mold on the bathroom wall', 'Mold on the bathroom wall'], ['Leak under the bathroom sink', 'Leak under the bathroom sink'],
+  ['Broken window in the kitchen', 'Broken window in the kitchen'], ["There's a leak under the sink", "There's a leak under the sink"], ['We have no heat', 'We have no heat'], ['No heat in the bedroom', 'No heat in the bedroom'],
+]));
+
+test('notes are read back as "you"', () => each(L.toYou, [
+  ["We can't use the sink, and I'm worried about my kids", "You can't use the sink, and you're worried about your kids"], ['My son has asthma', 'Your son has asthma'], ['it wakes us up, I was up all night', 'it wakes you up, you were up all night'], ['The iron pipe in the west wall', 'The iron pipe in the west wall'],
+]));
+
+test('a reaction is checked even when it is glued to the question', () => each(L.reactAndAsk, [
+  ["That's really creative, what days and times could someone come?", ["That's really creative.", 'What days and times could someone come?']],
+  ["Oh no. I'm sorry, when did it start?", ["Oh no. I'm sorry.", 'When did it start?']],
+  ['That sounds hard. How is it affecting you, day to day?', ['That sounds hard.', 'How is it affecting you, day to day?']],
+  ['Qué pena. ¿Desde cuándo está así?', ['Qué pena.', '¿Desde cuándo está así?']], ['Lo siento, ¿cómo le afecta?', ['Lo siento,', '¿cómo le afecta?']],
+]));
+
+test('only the date goes under "since when"', () => {
+  assert.equal(L.whenOnly('last Thursday, and it gets worse when we run the dishwasher'), 'last Thursday');
+  each(L.newStart, [['Oh wait, it started on Wednesday, not Thursday.', 'Wednesday'], ['No, it was two weeks ago.', 'two weeks ago'], ['No, empezó el martes.', 'el martes'], ['Yes, he said he would come Wednesday.', undefined], ['Any day after four.', undefined]]);
+  assert.equal(L.whenOnly('since the storm last week'), 'since the storm last week');
+  assert.equal(L.whenOnly('Wednesday', 'last Thursday'), 'last Wednesday'); assert.equal(L.whenOnly('Wednesday', 'Thursday'), 'Wednesday');
+  assert.equal(L.withoutWhen('The heating is out since Tuesday and we are freezing', 'since Tuesday'), 'The heating is out and we are freezing');
+});
+
+test('in the letter "you" is the landlord and nobody else', () => {
+  const open = 'I am writing to ask for a repair at my home. The pipe under the kitchen sink is leaking.', said = 'the pipe under our kitchen sink is leaking, it gets worse when we run the dishwasher, it wakes us up';
+  assert.equal(T.checked(`${open} It gets worse when you run the dishwasher.`, said), `${open} It gets worse when we run the dishwasher.`);
+  assert.equal(T.checked(`${open} It gets worse when we run your dishwasher. It wakes you up.`, said), `${open} It gets worse when we run our dishwasher. It wakes us up.`);
+  const again = 'I am writing again about the repair I asked for on December 24, 2026. The oven does not heat up.', guy = 'A guy came on Thursday but he did not have the part.';
+  assert.equal(T.checked(`${again} Since my first request, a guy came on Thursday but you did not have the part.`, `${again} ${guy}`, { happened: guy }), `${again} Since my first request: ${guy}`);
+  const he = 'He said he would come on Monday.', you = `${again} Since my first request, you said you would come on Monday.`;
+  assert.equal(T.checked(you, `${again} ${he}`, { happened: he }), you);
+});
+
+test('since when, without a heater that starts again', () => {
+  each(L.sinceWhen.en, [
+    ['two days ago', 'This began two days ago.'], ['about a week ago', 'This began about a week ago.'], ['since Monday', 'It has been like this since Monday.'], ['last Thursday', 'It has been like this since last Thursday.'],
+    ['Yesterday', 'It has been like this since yesterday.'], ['for two weeks', 'It has been like this for two weeks.'], ['when we moved in', 'It has been like this since we moved in.'], ['after the storm', 'This began after the storm.'], ['on Monday', 'It has been like this since Monday.'],
+  ]);
+  each(L.sinceWhen.es, [['desde el lunes', 'Está así desde el lunes.'], ['hace dos días', 'Está así desde hace dos días.'], ['ayer', 'Está así desde ayer.']]);
+  const open = 'I am writing to ask for a repair at my home.', said = 'my living room heater stopped working two days ago, the kids do homework with their coats on', notes = { problem: 'The living room heater stopped working', started: '2 days ago' }, on = 'December 22, 2026';
+  const good = `${open} The living room heater stopped working. It has been like this since ${on}. The kids do homework with their coats on.`;
+  for (const s of ['The living room heater stopped working. It started 2 days ago, which was December 22, 2026.', 'The living room heater stopped working two days ago.', 'The living room heater stopped working. It started on December 22, 2026.', 'The living room heater stopped working.']) assert.equal(T.checked(`${open} ${s} The kids do homework with their coats on.`, `${said} ${on}`, notes, 'en', on), good, s);
+});
+
+test('one way to write a time', () => each(L.clock, [
+  ['Any day after 4PM.', 'Any day after 4 pm.'], ['after 4 p.m. on weekdays', 'after 4 pm on weekdays'], ['9:30 AM', '9:30 am'], ['4 pm', '4 pm'], ['6 ambulances', '6 ambulances'],
+]));
+
+test('asking to repeat is not an answer', () => {
+  for (const text of ['Sorry. What was that?', 'What?', 'Hello?', "I'm sorry, I didn't catch that.", 'Could you say that again, please?', '¿Cómo?', 'Perdón, no le escuché bien.', '¿Me lo puede repetir?']) assert.ok(L.sayAgain(text), text);
+  for (const text of ['Sorry, the living room.', 'What a mess, the sink leaks', 'It happened again', 'Again on Monday', 'No sé']) assert.ok(!L.sayAgain(text), text);
+});
+
+test('the wrong room leaves every note', () => {
+  const fix = (text, notes, problem) => { const w = L.wrongRoom(text, notes); return w && [w.right, L.putRight(problem, w)]; };
+  const both = "Hi, my bedroom heater stopped working two days ago. Oh, sorry, wait. It's the living room, not the bedroom.";
+  assert.deepEqual(fix(both, {}, both.slice(4)), ['living room', 'my living room heater stopped working two days ago.']);
+  assert.deepEqual(fix("Oh, sorry, it's the living room.", { location: 'bedroom' }, 'Bedroom heater stopped working'), ['living room', 'Living room heater stopped working']);
+  assert.deepEqual(fix('Perdón, es la sala, no el cuarto.', { location: 'cuarto' }, 'La calefacción del cuarto no funciona'), ['sala', 'La calefacción de la sala no funciona']);
+  assert.equal(fix('The kitchen and the bathroom both leak', { location: 'kitchen' }), null);
+});
+
+test('rooms, including the ones nobody says', () => each(L.room, [
+  ['under the kitchen sink', 'kitchen'], ['the toilet keeps running', 'bathroom'], ['hay humedad en el ático', 'ático'], ['between the kitchen and the bathroom', null], ['everywhere', null],
+]));
+
+test('page codes, spoken or typed', () => each(L.spokenDigits, [
+  ['My code is 482157.', '482157'], ["it's four eight two, then one five seven", '482157'], ['cuatro ocho dos y luego uno cinco siete', '482157'], ['4 8 2', '482'], ['two weeks ago', '2'],
+]));
+
+test('calling us again, not the landlord', () => each(L.mentionsBefore, [
+  ['I called you last week and nobody came', true], ["I'm calling back about my heater", true], ['I have a code', true], ['Les llamé la semana pasada', true],
+  ['I already called him three times and he never came', false], ['Ya llamé al dueño tres veces', false], ['The pipe is leaking', false],
+]));
+
+test('fixed means fixed', () => each(L.fixed, [
+  ['They came yesterday and fixed it.', true], ['Ya lo arreglaron.', true], ['He said he fixed it, but it still leaks', false], ["They haven't fixed it", false], ['Nobody fixed it', false],
+]));
+
+test('one sentence can answer two questions', () => {
+  assert.deepEqual(L.rules('Well, nobody came, and now the floor is soft.', 'happened', {}), { now: 'the floor is soft.', happened: 'nobody came' });
+  assert.deepEqual(L.rules('Nothing.', 'happened', {}), { happened: 'Nothing.' });
+  assert.equal(L.detail('It started Thursday, and it gets worse when we run the dishwasher.'), 'it gets worse when we run the dishwasher');
+});
+
+test('a note has to be in the words of the caller', () => {
+  const said = "The pipe under my kitchen sink is leaking, there's water on the cabinet floor";
+  assert.ok(L.grounded('Pipe under the kitchen sink is leaking', said));
+  assert.ok(!L.grounded('Potential damage to the floor structure', said));
+  assert.ok(!L.grounded('Black mold under the kitchen sink', said));
+  assert.ok(L.grounded('Worried about mold', "I'm worried about mold"));
+  assert.ok(!L.grounded('My son has a cold because it is freezing at night', "It's freezing at night and my son has a cold")); // who says so?
+});
+
+test('dates are added only when they are certain', () => {
+  const on = (s) => T.exactDate(s, DEC24, 'en');
+  assert.equal(on('two days ago'), 'December 22, 2026');
+  assert.equal(on('since Tuesday'), 'December 22, 2026');
+  assert.equal(on('desde el lunes'), 'December 21, 2026');
+  assert.equal(on('last Thursday'), 'December 17, 2026'); // the 24th is a Thursday itself
+  assert.equal(on('since last Friday'), 'December 18, 2026');
+  assert.equal(on('last Tuesday'), null); // two days ago, or the one before?
+  assert.equal(on('last week'), null);
+  assert.equal(on('about two weeks ago'), null);
+  assert.equal(T.exactDate('yesterday', Date.UTC(2026, 11, 25, 6), 'en'), null); // already Friday in New York, still Thursday in Los Angeles
+});
+
+test('the date is the date where the caller is', () => {
+  const late = Date.UTC(2026, 11, 25, 6); // 10 pm on the 24th in Los Angeles
+  assert.equal(callerZone({ tz: 'America/Los_Angeles' }), 'America/Los_Angeles');
+  assert.equal(callerZone({ FromState: 'CA', FromCountry: 'US' }), 'America/Los_Angeles');
+  assert.equal(callerZone({ FromState: 'TX', FromCountry: 'US' }), 'America/Chicago');
+  for (const unknown of [{}, { tz: 'Nowhere/Else' }, { FromState: 'ON', FromCountry: 'CA' }]) assert.equal(callerZone(unknown), undefined);
+  assert.equal(T.longDate(late, 'en', 'America/Los_Angeles'), 'December 24, 2026');
+  assert.equal(T.longDate(late, 'en'), 'December 25, 2026');
+  assert.equal(T.exactDate('yesterday', late, 'en', 'America/Los_Angeles'), 'December 23, 2026');
+  assert.equal(T.daysBetween(late, late + 4 * 36e5, 'America/Los_Angeles'), 1); // past midnight
+});
+
+test('the letter keeps only what the caller said', () => {
+  const said = 'pipe under the kitchen sink is leaking, started last Thursday, we cannot use the sink, worried about mold';
+  const open = 'I am writing to ask for a repair at my home. The pipe under the kitchen sink has been leaking since last Thursday.';
+  assert.equal(T.checked(`${open} We cannot use the sink.`, said), `${open} We cannot use the sink.`);
+  assert.equal(T.checked(`${open} This is causing issues and inconvenience.`, said), open); // says nothing
+  assert.equal(T.checked(`${open} We cannot use the sink. The leaking pipe is causing mold.`, said), `${open} We cannot use the sink.`); // not what they said
+  assert.equal(T.checked(`${open} I have been waiting for 14 days.`, said), null); // invented number
+  assert.equal(T.checked(`${open} By law you must fix this.`, said), null); // legal claim
+  assert.equal(T.faithful('La estufa no enciende. Tenemos que comprar comida afuera.', { problem: 'la estufa no enciende', impact: 'tenemos que comprar comida afuera' }), null);
+  assert.ok(T.faithful('Your stove does not turn on. You have to buy food outside.', { problem: 'the stove does not turn on', impact: 'we have to buy food outside' }));
+  assert.equal(T.faithful('Your sink has been leaking since Friday.', { problem: 'sink is leaking', started: 'last Thursday' }), null);
+});
+
+test('a note without a verb becomes a sentence in the letter', () => {
+  const letter = (problem, lang) => T.buildLetter({ created: DEC24, tz: 'America/Los_Angeles', urgent: true, safety: 'gas', earlier: [] }, { problem }, null, lang).text;
+  assert.match(letter('Smell of gas in the kitchen'), /at my home\. There is a smell of gas in the kitchen\./);
+  assert.match(letter('a leak under the sink'), /at my home\. There is a leak under the sink\./);
+  assert.match(letter('Olor a gas en la cocina', 'es'), /en mi casa\. Hay olor a gas en la cocina\./);
+  assert.match(letter('Fuga de gas en la cocina', 'es'), /en mi casa\. Hay una fuga de gas en la cocina\./);
+  assert.match(letter('The heater stopped working'), /at my home\. The heater stopped working\./);
+});
+
+test('a second letter names the first one', () => {
+  const first = { code: '482157', created: DEC24 }, t = { code: '517702', created: DEC24 + 4 * 864e5, urgent: false, safety: null, earlier: [first] };
+  const { subject, text } = T.buildLetter(t, { problem: 'Oven does not heat up', location: 'kitchen', started: 'since Tuesday', happened: 'nobody came' }, null);
+  assert.equal(subject, 'Second repair request: oven does not heat up');
+  assert.match(text, /^December 28, 2026/);
+  assert.match(text, /again about the repair I asked for on December 24, 2026/);
+  assert.ok(!text.includes(t.code) && !text.includes(first.code), 'whoever has the code can open the page');
+  assert.match(text, /It has been like this since December 22, 2026\. Since my first request: nobody came\.\n\nWhere: kitchen\nSince: December 22, 2026\n/);
+  assert.match(text, /First request: December 24, 2026, 4 days ago/);
+});
+
+// ---- the turns of a call, without a model and without Twilio --------------------------------
+async function onTheLine(t, init = {}) {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const sent = [], ok = { fetch: async () => Response.json({ ok: true }) }, by = (stub) => ({ idFromName: (x) => x, get: () => stub });
+  const env = { BUDGET: by(ok), CALLS: by({ fetch: async () => new Response('', { status: 404 }) }) };
+  const storage = { get: async () => null, put: async () => {}, setAlarm: async () => {} };
+  const call = new Call({ storage, waitUntil() {} }, env);
+  await call.init({ code: '123456', web: 'browser', ai: false, tz: 'America/Los_Angeles', lang: 'en', greeting: 'Hi. What needs fixing?', ...init });
+  call.ws = { send: (m) => sent.push(JSON.parse(m)) };
+  await call.onMessage({ type: 'setup', callSid: 'CA1' });
+  return {
+    call, sent, said: (role) => call.t.transcript.filter((x) => x.role === role).map((x) => x.text),
+    says: (voicePrompt) => call.onMessage({ type: 'prompt', voicePrompt, lang: 'en', last: true }),
+    cuts: (heard, ms) => call.onMessage({ type: 'interrupt', utteranceUntilInterrupt: heard, durationUntilInterruptMs: ms }),
+  };
+}
+
+test('a correction that arrives in pieces is one correction', async (t) => {
+  const { call, says, cuts, said } = await onTheLine(t);
+  await says('Hi. My bedroom heater stopped working 2 days ago.');
+  await cuts('Got it.', 2240);
+  await says('Oh, sorry. Wait.');
+  await cuts('', 0);
+  await says("It's the living room, not the bedroom.");
+  assert.deepEqual(said('caller'), ['Hi. My bedroom heater stopped working 2 days ago.', "Oh, sorry. Wait. It's the living room, not the bedroom."]);
+  assert.equal(call.t.notes.location, 'living room');
+  assert.match(call.t.notes.problem, /living room/);
+});
+
+test('thanks over the goodbye does not open the call again', async (t) => {
+  const { call, says, cuts, said } = await onTheLine(t);
+  for (const x of ['My bedroom heater stopped working two days ago.', 'The kids are doing their homework with their coats on.', 'Any day after four.']) await says(x);
+  assert.equal(call.t.stage, 'confirm');
+  await says('Yes. Per');
+  await cuts('', 0);
+  await says('Perfect. Thank you.');
+  assert.equal(said('caller').at(-1), 'Yes. Perfect. Thank you.');
+  assert.equal(call.t.stage, 'done');
+  assert.match(call.t.letter.text, /homework/);
+});

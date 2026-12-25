@@ -1,111 +1,124 @@
 # RepairLine
 
-**Call a phone number, describe a home repair problem for about a minute, and get a dated, written repair request for your landlord.**
+**A phone line for renters. You say what's broken, and it writes the repair request for your landlord.**
 
-Built for the Twilio Voice AI Hackathon (Track 1: The Voice AI Agent).
+Call **+1 (505) 594-5432**, or talk from your browser at **[repairline.elab-studio.com](https://repairline.elab-studio.com)**. English or Spanish, one to two minutes, no account.
 
-![Live page during a call](docs/page.jpg)
+![The page during a call. The repair request fills in on the left while the words of the call run down the right.](docs/page.jpg)
 
-## Try it
+Built for the Twilio Voice AI Hackathon, Track 1, The Voice AI Agent.
 
-- Phone number: **+1 505 594 5432** (US number, final line test in progress, no real call has been completed yet)
-- Live page: https://voice-agent-hack.gdode2080.workers.dev
+## Why
 
-1. Call the number. RepairLine reads you a 4 digit page code.
-2. Describe the problem in your own words ("the pipe under my kitchen sink is leaking").
-3. Open the live page and enter the code. While you talk, the request fills in field by field: problem, where, when it started, how it affects you, best times for a repair visit.
-4. When the five details are known, the agent tells you the letter is ready. Copy it, print it, or open it in your email app.
+In the 2023 American Housing Survey about one in five renter households in the US had a leak, mold, or a heating equipment breakdown that left them cold ([how we counted](#sources)). California's guide for tenants and Arizona's courts give the same advice for getting it fixed: put it in writing, and keep a copy. RepairLine turns a phone call into that letter, for people who would rather talk than type, and in Spanish too.
 
-Press `#` at any time to finish right away. You can interrupt the agent while it speaks.
+## What happens on a call
 
-## What makes it more than a chatbot
+1. **It asks for five things:** what is broken, where, since when, how it affects you, and when someone can come. If you say three of them in one breath, it asks for the other two.
+2. **The page fills in while you talk.** Browser callers are already on it. Phone callers hear a six-digit code and can open it on any screen, during the call or later.
+3. **You can interrupt and correct it.** "Oh, sorry, wait. It's the living room, not the bedroom." At the end it reads everything back and asks if it is right.
+4. **You get a dated letter.** "Two days ago" has become a date. Your name and address are blanks that you fill in on your own screen. They stay in your browser. You copy, print or email the letter yourself. RepairLine never contacts the landlord.
+5. **Nobody came? Call again.** Press "Call again about this" on the page, or dial the number and give the code. It remembers the first request and asks what has happened since. The second letter names the first one, with its date.
 
-- **It produces a real artifact during the call.** The result is a written, dated request, not just a conversation.
-- **Live page.** The caller (or a helper on a laptop) watches the request fill in while talking.
-- **Safety first, without the AI.** If the caller mentions a gas smell or fire, a fixed safety message is spoken immediately (no model call): leave the building, call 911 from outside. The message cannot be interrupted and the call ends right after it. Wording follows public guidance from NYC HPD (https://www.nyc.gov/site/hpd/services-and-information/gas.page) and the Pennsylvania PUC (https://www.puc.pa.gov/pipeline-safety/gas-emergencies).
-- **No personal data.** The agent never asks for a name, address, or phone number, the caller's number is never stored in readable form, and each page is deleted 24 hours after the call. The letter keeps `[Your name]` and `[Your address]` blanks for the caller to fill in.
-- **Says what it is.** The greeting tells the caller that they are talking to an AI assistant and that what they say is transcribed.
-- **No legal advice.** The agent is told never to state laws, rights, deadlines, or prices.
+**Things to try:** interrupt it, change your mind about the room, switch to Spanish in the middle, ask "are you a real person?", or press `#` to finish early.
 
 ## How it works
 
-```
-Caller ── phone ──> Twilio number
-                     │ Voice webhook (POST /voice)
-                     ▼
-              Cloudflare Worker  ── returns TwiML <Connect><ConversationRelay url="wss://.../ws?code=1234">
-                     │
-Twilio ConversationRelay (speech to text, text to speech, barge-in)
-                     │ WebSocket JSON: setup, prompt, interrupt, dtmf  ->   <- text tokens, end
-                     ▼
-              Durable Object "Call" (one per page code)
-                ├─ Workers AI: @cf/meta/llama-3.3-70b-instruct-fp8-fast (streamed)
-                ├─ state: fields, transcript, letter (SQLite storage, deleted after 24 h)
-                └─ GET /api/t/<code>  ->  live page /t/<code> (polls every 1.5 s)
-              Durable Object "Budget" (daily AI usage cap)
-```
+![Architecture: phone or browser, Twilio, a Cloudflare Worker with one Durable Object per call, Workers AI, and the page.](docs/architecture.png)
 
-- `src/worker.js`: `/voice` TwiML endpoint, `/ws` WebSocket, Durable Objects, prompt, letter template.
-- `src/pages.js`: home page and live request page.
-- `deploy.py`: deploys with the Cloudflare REST API (multipart upload, no wrangler needed).
-- `test/fake_call.mjs`: simulates ConversationRelay end to end (webhook, setup, prompts, interrupt) against the deployed Worker and prints timings.
+### Quick answers
 
-### Low latency streaming
+![The first seconds of a test call as two waveforms. The gaps before RepairLine's two replies are 1.1 and 1.5 seconds. The caller cuts in while it is speaking.](docs/turn.png)
 
-The model writes one hidden line (`NEED: <field>`, which field it will ask about next), then the spoken sentence, then `@@` and a JSON object with the updated fields. The Worker streams the spoken part to ConversationRelay word by word as it arrives and parses the JSON after the stream ends. In simulated calls the first spoken token left the Worker 0.5 to 1.0 seconds after the final caller prompt arrived (Twilio speech recognition and speech synthesis add their own time on a real call).
+RepairLine starts on its answer before the caller has finished. Conversation Relay sends partial transcripts, and when one holds still for a quarter of a second the notes and the next line are prepared. If the caller goes on, that work is thrown away. If not, the reply is ready when the final transcript arrives.
 
-### Interruptions
+Measured in the recordings of 6 browser calls placed from Seoul to Twilio in the US, 30 turns, from the end of the caller's voice to the start of RepairLine's: **median 1.15 seconds**, fastest 0.94, slowest 2.10.
 
-ConversationRelay sends an `interrupt` message with `utteranceUntilInterrupt` when the caller talks over the agent. RepairLine trims the stored agent turn to what was actually heard, so the next model turn sees the real conversation.
+### The AI listens and words things, code decides
 
-### Call handling settings
+| Job | Who does it |
+| --- | --- |
+| Choosing the next question, and when to stop | Code |
+| Taking notes from what the caller said | PhoneLLM. A note that is not made of the caller's words is dropped |
+| A short human reply before the next question | PhoneLLM. Diagnoses, causes and odd reactions are replaced by a plain line |
+| Turning "two days ago" or "Monday" into a date | Code, in the caller's time zone, and only when the phrase has one meaning |
+| Reading the notes back | PhoneLLM. Refused if it adds a day, a number or a detail |
+| One paragraph of the letter | Llama 3.3 70B. Sentences that claim more than the caller said are removed. The rest of the letter is a template |
+| Gas, fire, carbon monoxide | Fixed text. No model is involved |
 
-All values below come from the `<ConversationRelay>` reference (https://www.twilio.com/docs/voice/twiml/connect/conversationrelay) and the best practices page (https://www.twilio.com/docs/voice/conversationrelay/best-practices). They are starting values, to be tuned after real calls.
+If a caller mentions a gas smell, a fire or a carbon monoxide alarm, it stops asking questions, tells them to leave and call 911 from outside, and hangs up. For gas that is what [New York City's housing department](https://www.nyc.gov/site/hpd/services-and-information/gas.page) tells tenants to do. RepairLine is not an emergency line, and the site says so.
 
-| Attribute | Value | Why |
-| --- | --- | --- |
-| `speechTimeout` | `800` | wait 0.8 s after speech ends so one sentence with a pause is not split into two turns (allowed 600 to 5000) |
-| `ignoreBackchannel` | `true` | "yeah", "uh-huh", "okay" do not cut the agent off |
-| `echoPromptFiltering` | `true` | the agent's own voice leaking into the caller's microphone is not treated as caller speech |
-| `interruptSensitivity` | `medium` | fewer false barge-ins on noisy lines (default is `high`) |
-| `applicationReconnect` | `true` | if the WebSocket drops, Twilio keeps the call, reconnects and replays buffered events |
-| `welcomeGreetingInterruptible` | `none` | the caller always hears the page code |
-| `events` | `speaker-events` | exact start and end of speech, used for the silence timer and for ending the call after the goodbye |
-| `dtmfDetection` | `true` | `#` finishes the request right away |
+### What it uses from Twilio
 
-### Reconnects and silence
+| Feature | What for |
+| --- | --- |
+| `partialPrompts` | Starting on the answer while the caller is still talking |
+| `interrupt` messages | The transcript keeps only the words the caller heard. A question that was cut off is asked again |
+| `events="speaker-events"` | The silence timer starts when the agent has really stopped speaking, and the call ends only after the goodbye has been heard |
+| `config` messages | `speechTimeout` changes with the question: "What needs fixing?" gets patience, "Is that right?" gets a quick answer |
+| `transcriptionLanguage="multi"` | The caller can speak English or Spanish at any point, and the same voice answers in both |
+| `ignoreBackchannel`, `echoPromptFiltering` | "Uh-huh" and the agent's own voice do not interrupt it |
+| `<Failover>` | A second voice provider if the first one fails |
+| `applicationReconnect` | A dropped WebSocket reconnects to the same Durable Object, and the call goes on |
+| `dtmfDetection` | `#` finishes the request, digits enter a page code |
+| Voice JavaScript SDK | "Call from this browser" uses the same webhook as the phone number |
+| Request signatures | `/voice`, `/ws` and `/after` refuse anything Twilio did not sign |
 
-- **Reconnect.** All call state lives in a Durable Object keyed by the page code in the WebSocket URL. When Twilio reconnects and sends `setup` with `connectionType: "reconnect"`, the new socket attaches to the same object and the conversation continues where it stopped. `test/fake_call.mjs ... reconnect` drops the socket mid-call and checks this.
-- **Silence.** ConversationRelay sends nothing while the caller is silent, so RepairLine runs its own timer after each reply (7 s plus an estimate of the reply's speaking time). The timer starts when ConversationRelay reports that the agent stopped speaking (`events="speaker-events"`), with the estimate as a fallback. First it asks "Are you still there?", the second time it saves what it has, repeats the page code and ends the call.
+### When things go wrong
 
-### Not asking twice
+- **Silence:** it asks once if you are still there, then saves what it has and says goodbye.
+- **A noisy room:** after two false interruptions it asks you to speak up and stops letting noise cut it off.
+- **A slow or failing model:** each request has a deadline, a second model on standby, and a scripted line after that. Without any model the interview still works.
+- **Our server is down:** the number falls back to a short message that says so.
+- **Cost:** 4.5 minutes per call, 45 minutes and 8,000 Workers AI neurons per day, 12 calls per phone and 8 per browser visitor. Past the neuron limit the call goes on without a model.
 
-Three layers keep the agent from asking for something it already heard:
-1. Plain rules fill obvious details from the caller's words before the model runs (room names like "upstairs bathroom", times like "since last weekend" or "two days ago", and the first description as the problem).
-2. The prompt lists which fields are still empty.
-3. The model names the field it will ask about (`NEED:`) before it speaks. If that field is already filled, the Worker stops the stream before any word is spoken and asks the model again with an explicit "do not ask about these" note.
+## Privacy
 
-### Twilio signature check
+The call never asks for a name, an address or a phone number. The greeting says it is an AI and that it transcribes the call. RepairLine does not record audio. The transcript is deleted after 24 hours, and the page after 30 days or as soon as the caller presses delete. The number a call comes from is only used as a keyed hash, for the daily limit.
 
-The deployed Worker has the account's auth token as a `TWILIO_AUTH_TOKEN` secret, so `/voice` and the `/ws` handshake require a valid `X-Twilio-Signature` (HMAC-SHA1 of the URL plus sorted POST parameters, compared in constant time). The WebSocket URL is checked in both its `wss://` and `https://` form. Checked against the deployed Worker: an unsigned webhook gets 403, and a correctly signed simulated call goes through end to end.
+## Tests
 
-### Cost guard
+- `node --test test/unit.test.mjs`: 29 tests for the rules, dates, checks and letters. No network, no keys.
+- `TWILIO_AUTH_TOKEN=... node test/simulate.mjs https://your-worker.workers.dev`: plays Conversation Relay against a deployed Worker with signed requests, partial transcripts, interruptions, silence, reconnects and key presses. 18 scenarios.
+- Real calls through Twilio, placed from a browser. The caller in the video and on the home page is a computer voice from ElevenLabs, playing recorded lines into the microphone of the normal web page.
 
-A single call wraps up after 4.5 minutes, the line takes up to 45 call minutes a day, and one caller can call 12 times a day. A normal call is expected to take one to two minutes. The caller's number is only used as a keyed one way hash for that counter, and the counter resets every UTC day.
+**Not tested yet:** a call to the number from a US mobile phone. Every call so far came through the browser.
 
-Workers AI includes 10,000 neurons per day for free (https://developers.cloudflare.com/workers-ai/platform/pricing/). The Budget Durable Object adds up usage from the token counts and stops calling the model at 8,000 neurons per day. After that, RepairLine switches to a scripted interview with the same five questions, so the line keeps working at no cost.
+## Run your own
 
-## Deploy your own
+You need a Cloudflare account, a Twilio account with a voice number, Python 3 and Node 22.
 
-1. `CLOUDFLARE_API_TOKEN=... CLOUDFLARE_ACCOUNT_ID=... python3 deploy.py` (token with Workers Scripts Edit; Workers AI and Durable Objects bindings are created by the script).
-2. Optional: add a `TWILIO_AUTH_TOKEN` secret to the Worker to turn on `X-Twilio-Signature` validation for `/voice` and `/ws`.
-3. In the Twilio Console, set your number's Voice webhook ("A call comes in") to `https://<your-worker>/voice` (HTTP POST).
-4. Test without a phone: `node test/fake_call.mjs https://<your-worker> leak` (other scenarios: `gas`, `interrupt`, `oneshot`).
+1. Deploy: `CLOUDFLARE_API_TOKEN=... CLOUDFLARE_ACCOUNT_ID=... WORKER_NAME=repairline python3 deploy.py`. The token needs permission to edit Workers scripts. There is no build step.
+2. Add the secret `TWILIO_AUTH_TOKEN` to the Worker. Without it, signatures are not checked.
+3. In the Twilio Console, accept the AI features addendum under Voice settings, which Conversation Relay requires, and set the number's voice webhook to `https://<your-worker>/voice` (POST).
+4. For browser calls, create a TwiML App with the same webhook and an API key, and add `TWILIO_ACCOUNT_SID`, `TWILIO_API_KEY`, `TWILIO_API_SECRET` and `TWILIO_APP_SID` as secrets.
+5. Optional: with an `ADMIN_KEY` secret, `GET /api/log/<code>` returns the timings of a call.
 
-## How this was made (AI use)
+| File | |
+| --- | --- |
+| `src/worker.js` | Routes, webhook, page access |
+| `src/twilio.js` | Signatures, TwiML, access tokens, time zones |
+| `src/phone.js` | One Conversation Relay WebSocket: events, timers, goodbyes |
+| `src/call.js` | The interview, one Durable Object per call |
+| `src/lines.js` | Everything it says and understands without a model, in two languages |
+| `src/brain.js` | Model requests, prompts, deadlines |
+| `src/letter.js` | Dates, checks, the letter |
+| `src/budget.js` | Daily limits and the consent log |
+| `public/` | The page, plain HTML, CSS and JavaScript |
 
-The idea, plan, code, and this README were produced by Claude (an AI agent by Anthropic) working on behalf of the participant, Kyoungchan Yang, who reviewed and approved the work. The phone agent itself uses Meta Llama 3.3 70B on Cloudflare Workers AI at run time.
+## Limits
+
+US English and Spanish. It writes a request, it does not give legal advice, and it does not know the rules of your state or your lease. The letter is a draft: read it before you send it.
+
+## How this was made
+
+RepairLine was researched, designed, written and tested by Claude, an AI model by Anthropic, working for Kyoungchan Yang, who approved the direction and the submission. The voice agent runs on [PhoneLLM mini](https://developers.cloudflare.com/workers-ai/models/phonellm-mini-alpha-2/) and Llama 3.3 70B through Cloudflare Workers AI.
+
+## Sources
+
+- **One in five:** our own count from the [2023 American Housing Survey](https://www.census.gov/programs-surveys/ahs/data/2023/ahs-2023-public-use-file--puf-/ahs-2023-national-public-use-file--puf-.html), national public use file v1.1. Of 46.4 million occupied rental homes, 9.6 million (20.6%) reported a water leak from inside or outside in the last 12 months, a patch of mold at least the size of a sheet of paper in the last 12 months, or a home that was uncomfortably cold for 24 hours or more last winter because the main heating equipment broke down.
+- **In writing, with a copy:** California Department of Real Estate, *California Tenants*, 2026 edition, page 63. Arizona Judicial Branch, landlord and tenant questions, "Keep a copy of your request for repairs".
 
 ## License
 
-MIT, see [LICENSE](LICENSE).
+[MIT](LICENSE)
