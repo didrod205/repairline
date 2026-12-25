@@ -33,6 +33,7 @@ const EN = {
   },
   calling: 'Calling...', onCall: 'On the call', mute: 'Mute', unmute: 'Unmute', finish: 'Finish and get my letter', mic: 'Your mic', noMic: 'Your browser did not allow the microphone. Allow it next to the address bar and try again, or dial the number from a phone.',
   tooMany: 'You have reached the number of browser calls for today. You can still dial the number from a phone.', noCall: 'The call did not go through. Try again, or dial the number from a phone.',
+  later: 'The letter can wait until you are safe.', fillLater: 'When you are safe, add your details',
   safety: { gas: 'Possible gas leak. Leave the building now and call 911 from outside.', co: 'Possible carbon monoxide. Get everyone outside to fresh air now and call 911.', fire: 'Possible fire. Leave the building now and call 911 from outside.' },
 };
 const ES = {
@@ -60,6 +61,7 @@ const ES = {
   },
   calling: 'Llamando...', onCall: 'En la llamada', mute: 'Silenciar', unmute: 'Activar', finish: 'Terminar y ver mi carta', mic: 'Su micrófono', noMic: 'Su navegador no permitió el micrófono. Permítalo junto a la barra de direcciones e intente otra vez, o marque el número desde un teléfono.',
   tooMany: 'Ya hizo el máximo de llamadas por navegador de hoy. Todavía puede marcar el número desde un teléfono.', noCall: 'La llamada no se pudo conectar. Intente otra vez, o marque el número desde un teléfono.',
+  later: 'La carta puede esperar hasta que esté a salvo.', fillLater: 'Cuando esté a salvo, agregue sus datos',
   safety: { gas: 'Posible fuga de gas. Salga del edificio y llame al 911 desde afuera.', co: 'Posible monóxido de carbono. Salgan todos al aire libre y llame al 911.', fire: 'Posible incendio. Salga del edificio y llame al 911 desde afuera.' },
 };
 const day = (ms, w, tz) => new Date(ms).toLocaleDateString(w.locale, { dateStyle: 'long', timeZone: tz || 'America/New_York' }); // the date on the letter
@@ -172,14 +174,17 @@ function drawTicket() {
   const s = t.fixed ? 'fixed' : t.live
     ? (t.stage === 'done' ? 'done' : t.stage === 'confirm' ? 'confirm' : 'talk')
     : !t.callStarted ? 'dial' : t.stage === 'done' && t.letter ? 'done' : t.letter ? 'early' : 'empty';
-  setText($('status'), t.safety ? [w.safety[t.safety]] : s === 'talk' ? [w.q[t.asking] || w.q.problem, w.s.talk[1]] : w.s[s]);
+  setText($('status'), t.safety ? [w.safety[t.safety], face === 'letter' ? w.later : ''] : s === 'talk' ? [w.q[t.asking] || w.q.problem, w.s.talk[1]] : w.s[s]);
   $('status').classList.toggle('danger', !!t.safety);
   $('mycode').replaceChildren(w.mycode, el('b', '', spaced(t.code)), t.live ? '' : el('span', '', t.sample ? w.ours : w.opens));
   $('finish').classList.toggle('end', t.stage === 'confirm'); // everything is in, now it is the thing to press
   barText();
   for (const n of document.querySelectorAll('[data-i]')) if (!n.dataset.busy) n.textContent = w[n.dataset.i];
-  $('fill').hidden = $('todo').hidden = face !== 'letter';
-  $('fill').classList.toggle('turn', !signed());
+  $('fill').hidden = face !== 'letter';
+  $('todo').hidden = face !== 'letter' || !!t.safety;
+  $('fill').classList.toggle('turn', !signed() && !t.safety);
+  $('copy').classList.toggle('go', !t.safety); // get out first
+  if (t.safety) $('fill').querySelector('h2').textContent = w.fillLater;
   $('copynote').textContent = !signed() ? w.blanks : page.printed ? w.paper : w.paste;
   $('next').textContent = signed() ? $('copy').textContent : w.next;
   editButton.hidden = face !== 'letter';

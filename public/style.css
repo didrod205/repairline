@@ -78,7 +78,7 @@ h1{font-weight:800;font-size:58px;line-height:1.04;letter-spacing:-.025em}
 
 /* the sheet: notes while you talk, the letter when you are done */
 .sheet{background:var(--paper);border:1px solid var(--ink);border-top-width:8px;display:flex;flex-direction:column}
-.sheet .head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:0 16px;padding:16px 28px;border-bottom:1px solid var(--ink)}
+.sheet .head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px 16px;padding:16px 28px;border-bottom:1px solid var(--ink)}
 .sheet h2{font-size:22px;font-weight:800;letter-spacing:-.01em}
 .sheet .no .btn{height:32px;padding:0 12px;font-size:14px;margin:-2px 0;color:var(--ink)}
 .sheet .no{font-size:15px;color:var(--grey);font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -108,7 +108,8 @@ textarea.letter{display:block;width:100%;border:0;margin:0;resize:none;overflow:
 .ticket{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,400px);gap:48px;padding-top:32px;padding-bottom:72px;align-items:start}
 .ticket header{grid-column:1/-1;display:flex;justify-content:space-between;align-items:flex-start;gap:12px 32px}
 .status{font-size:32px;line-height:1.2;font-weight:800;letter-spacing:-.015em}
-.status.danger{padding:16px 24px 18px;background:var(--danger);color:#fff}
+.status.danger{padding:16px 24px 18px;background:var(--danger);color:#fff;text-wrap:balance}
+.status.danger small{color:#fff}
 .mycode{flex:none;padding-top:4px;font-size:14px;line-height:1.4;color:var(--grey);text-align:right}
 .mycode b{display:block;font-size:22px;font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums}
 .mycode span{display:block;max-width:190px}
@@ -179,7 +180,7 @@ aside section>p{margin-top:8px}
   .bar .mic{display:none}
   .bar{position:fixed;top:auto;bottom:0;left:0;right:0}
   .bar .wrap{gap:10px}
-  .box{padding:14px 16px 15px}.sheet .head{padding:14px 16px}.box p{font-size:17px}
+  .box{padding:14px 16px 15px}.sheet .head{padding:14px 16px;row-gap:16px}.box p{font-size:17px}
   .letter{padding:20px 16px 24px}
   .talk ol{max-height:none}
 }
